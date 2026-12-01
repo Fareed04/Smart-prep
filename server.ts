@@ -1,33 +1,22 @@
+import "dotenv/config";
 import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
-import { GoogleGenAI } from "@google/genai";
-
-function getAIClient() {
-  const key = process.env.GEMINI_API_KEY;
-  return new GoogleGenAI({
-    apiKey: key || undefined,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
-}
-
-function isApiKeyError(err: any): boolean {
-  if (!err) return false;
-  const str = typeof err === 'object' ? JSON.stringify(err) : String(err);
-  return (
-    err.status === 400 ||
-    err.status === 403 ||
-    str.includes("API_KEY_INVALID") ||
-    str.includes("API key not valid") ||
-    str.includes("PERMISSION_DENIED") ||
-    str.includes("The caller does not have permission") ||
-    str.includes("INVALID_ARGUMENT")
-  );
-}
+import {
+  PRIMARY_TEXT_MODEL,
+  FALLBACK_TEXT_MODELS,
+  getAIClient,
+  isApiKeyError,
+  extractErrorMessage,
+  extractHttpStatus,
+  sanitizeParts,
+  generateStudyGuideOnServer,
+  generateAdaptiveQuestionOnServer,
+  generateMockAssessmentOnServer,
+  extractQuestionsBatchOnServer,
+  generateKnowledgeCheckOnServer,
+  migrateLegacyQuestionsOnServer,
+} from "./server/gemini";
 
 function generateFallbackStudyTips(userProfile: any, sessions: any[]): string {
   if (!sessions || sessions.length === 0) {
@@ -628,7 +617,108 @@ async function startServer() {
   const app = express();
   const PORT = 3000;
 
-  app.use(express.json());
+  app.use(express.json({ limit: "50mb" }));
+
+  // Migrated Server-Side Gemini Endpoints
+  app.post("/api/gemini/study-guide", async (req, res) => {
+    try {
+      const { category, attachmentParts } = req.body || {};
+      if (!category || typeof category !== "string" || !category.trim()) {
+        return res.status(400).json({ error: "Category is required." });
+      }
+      const cleanParts = sanitizeParts(attachmentParts);
+      const guide = await generateStudyGuideOnServer(category.trim(), cleanParts);
+      res.json({ guide });
+    } catch (err: any) {
+      const status = extractHttpStatus(err);
+      res.status(status).json({ error: extractErrorMessage(err, "Failed to generate study guide.") });
+    }
+  });
+
+  app.post("/api/gemini/adaptive-question", async (req, res) => {
+    try {
+      const { company, category, difficulty, previousContext } = req.body || {};
+      if (!company || typeof company !== "string" || !category || typeof category !== "string") {
+        return res.status(400).json({ error: "Company and category are required." });
+      }
+      const validDifficulty =
+        difficulty === "easy" || difficulty === "medium" || difficulty === "hard" ? difficulty : "medium";
+      const safeContext =
+        previousContext &&
+        typeof previousContext === "object" &&
+        typeof previousContext.question === "string" &&
+        typeof previousContext.answeredCorrectly === "boolean"
+          ? { question: previousContext.question, answeredCorrectly: previousContext.answeredCorrectly }
+          : undefined;
+
+      const question = await generateAdaptiveQuestionOnServer(
+        company.trim(),
+        category.trim(),
+        validDifficulty,
+        safeContext
+      );
+      res.json({ question });
+    } catch (err: any) {
+      const status = extractHttpStatus(err);
+      res.status(status).json({ error: extractErrorMessage(err, "Failed to generate adaptive question.") });
+    }
+  });
+
+  app.post("/api/gemini/mock-assessment", async (req, res) => {
+    try {
+      const { company } = req.body || {};
+      if (!company || typeof company !== "string" || !company.trim()) {
+        return res.status(400).json({ error: "Company is required." });
+      }
+      const questions = await generateMockAssessmentOnServer(company.trim());
+      res.json({ questions });
+    } catch (err: any) {
+      const status = extractHttpStatus(err);
+      res.status(status).json({ error: extractErrorMessage(err, "Failed to generate mock assessment.") });
+    }
+  });
+
+  app.post("/api/gemini/extract-questions", async (req, res) => {
+    try {
+      const cleanParts = sanitizeParts(req.body?.parts);
+      if (cleanParts.length === 0) {
+        return res.status(400).json({ error: "At least one valid document part is required." });
+      }
+      const questions = await extractQuestionsBatchOnServer(cleanParts);
+      res.json({ questions });
+    } catch (err: any) {
+      const status = extractHttpStatus(err);
+      res.status(status).json({ error: extractErrorMessage(err, "Failed to extract questions from document.") });
+    }
+  });
+
+  app.post("/api/gemini/knowledge-check", async (req, res) => {
+    try {
+      const { content } = req.body || {};
+      if (!content || typeof content !== "string" || !content.trim()) {
+        return res.status(400).json({ error: "Study guide content is required." });
+      }
+      const questions = await generateKnowledgeCheckOnServer(content);
+      res.json({ questions });
+    } catch (err: any) {
+      const status = extractHttpStatus(err);
+      res.status(status).json({ error: extractErrorMessage(err, "Failed to generate knowledge check.") });
+    }
+  });
+
+  app.post("/api/gemini/migrate-questions", async (req, res) => {
+    try {
+      const { questions } = req.body || {};
+      if (!Array.isArray(questions) || questions.length === 0) {
+        return res.status(400).json({ error: "Questions array is required." });
+      }
+      const migrated = await migrateLegacyQuestionsOnServer(questions);
+      res.json({ questions: migrated });
+    } catch (err: any) {
+      const status = extractHttpStatus(err);
+      res.status(status).json({ error: extractErrorMessage(err, "Failed to migrate legacy questions.") });
+    }
+  });
 
   // API Routes
   app.post("/api/study-tips", async (req, res) => {
@@ -649,7 +739,7 @@ Provide tailored advice:`;
         try {
           const ai = getAIClient();
           const response = await ai.models.generateContent({
-            model: "gemini-3.8-flash",
+            model: PRIMARY_TEXT_MODEL,
             contents: prompt,
           });
           responseText = response.text || "";
@@ -660,7 +750,7 @@ Provide tailored advice:`;
             try {
               const ai = getAIClient();
               const response = await ai.models.generateContent({
-                model: "gemini-flash-latest",
+                model: FALLBACK_TEXT_MODELS[0],
                 contents: prompt,
               });
               responseText = response.text || "";
@@ -884,7 +974,7 @@ Provide at least 3 competitors, 4-5 coreValues, 3 recentDevelopments, 3 whyThisC
         try {
           const ai = getAIClient();
           const response = await ai.models.generateContent({
-            model: "gemini-4-hydrogen",
+            model: PRIMARY_TEXT_MODEL,
             contents: prompt,
             config: {
               responseMimeType: "application/json",
@@ -901,7 +991,7 @@ Provide at least 3 competitors, 4-5 coreValues, 3 recentDevelopments, 3 whyThisC
             try {
               const ai = getAIClient();
               const response = await ai.models.generateContent({
-                model: "gemini-3.8-flash",
+                model: FALLBACK_TEXT_MODELS[0],
                 contents: prompt,
                 config: {
                   responseMimeType: "application/json",

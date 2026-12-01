@@ -1,142 +1,104 @@
-import { GoogleGenAI, Type } from "@google/genai";
 import { Question, QuestionProgress } from "../types";
 import * as mammoth from "mammoth";
 import { PDFDocument } from "pdf-lib";
 
-export const PRIMARY_TEXT_MODEL = "gemini-3.8-flash";
-export const FALLBACK_TEXT_MODELS = ["gemini-flash-latest", "gemini-2.5-flash"];
+async function postGeminiApi<T>(endpoint: string, payload: unknown, timeoutMs = 120000): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY || undefined,
-  httpOptions: {
-    headers: {
-      'User-Agent': 'aistudio-build',
-    },
-  },
-});
-
-export async function executeGeminiWithModelFallback<T>(
-  apiCall: (model: string) => Promise<T>,
-  models: string[] = [PRIMARY_TEXT_MODEL, ...FALLBACK_TEXT_MODELS]
-): Promise<T> {
-  let lastError: any = null;
-  for (let i = 0; i < models.length; i++) {
-    const model = models[i];
-    try {
-      return await apiCall(model);
-    } catch (err: any) {
-      lastError = err;
-      const errStr = typeof err === "object" ? JSON.stringify(err) : String(err);
-      const isAuthError =
-        (err?.status === 400 && (errStr.includes("API_KEY_INVALID") || errStr.includes("API key not valid"))) ||
-        err?.status === 403 ||
-        errStr.includes("PERMISSION_DENIED") ||
-        errStr.includes("The caller does not have permission");
-      if (isAuthError) {
-        console.log(`[Gemini] API authentication issue on "${model}". Key may be unconfigured or invalid.`);
-        throw err;
-      }
-      console.warn(`[Gemini] Model "${model}" call failed (attempt ${i + 1}/${models.length}):`, err?.message || err);
-      // If model not found or transient error, try next fallback model
-      const isRecoverable =
-        err?.status === 404 ||
-        err?.code === 404 ||
-        errStr.includes("not found");
-      if (!isRecoverable && i === models.length - 1) {
-        throw err;
-      }
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const err: any = new Error(data?.error || `Request failed with status ${response.status}`);
+      err.status = response.status;
+      throw err;
     }
+    return data as T;
+  } catch (err: any) {
+    if (err?.name === "AbortError") {
+      throw new Error(`Request to ${endpoint} timed out after ${timeoutMs}ms`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
-  throw lastError;
 }
 
 export async function generateStudyGuide(category: string, pdfFile: File | null = null): Promise<string> {
   try {
-    const parts: any[] = [];
-    
-    parts.push({text: `You are a tutor and an expert in psychometric testing, specializing in ${category}. 
-Generate a comprehensive, structured study guide and best practices strategy document to help a user learn how to solve these types of questions quickly and accurately.
-The guide should include:
-- Core principles of the topic
-- Common question patterns and traps
-- Step-by-step strategies to solve questions as fast as possible
-- Time-saving tips and mental shortcuts
-- Example walk-throughs (provide 2-3 detailed examples)
-Write the guide in clear, engaging Markdown formatting.
-`});
+    const attachmentParts: any[] = [];
 
     if (pdfFile) {
-      parts.push({text: `The user has also uploaded a reference material/PDF. Please incorporate insights, strategies, or patterns from this material where relevant to enrich the guide:\n`});
-      
       const fileName = pdfFile.name.toLowerCase();
-      
-      if (fileName.endsWith('.docx')) {
+
+      if (fileName.endsWith(".docx")) {
         const arrayBuffer = await pdfFile.arrayBuffer();
         const result = await mammoth.extractRawText({ arrayBuffer });
-        parts.push({ text: result.value || "Empty document" });
-      } else if (fileName.endsWith('.txt')) {
+        attachmentParts.push({ text: result.value || "Empty document" });
+      } else if (fileName.endsWith(".txt")) {
         const text = await pdfFile.text();
-        parts.push({ text: text || "Empty document" });
-      } else if (fileName.endsWith('.pdf')) {
+        attachmentParts.push({ text: text || "Empty document" });
+      } else if (fileName.endsWith(".pdf")) {
         let finalFile = pdfFile;
         try {
           const arrayBuffer = await pdfFile.arrayBuffer();
           const pdfDoc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
           const totalPages = pdfDoc.getPageCount();
-          const MAX_PAGES = 150; // Truncate to first 150 pages to stay within 1 million tokens
+          const MAX_PAGES = 150;
           if (totalPages > MAX_PAGES) {
             console.log(`[Gemini] PDF is ${totalPages} pages. Truncating to first ${MAX_PAGES} pages for study guide...`);
             const chunkDoc = await PDFDocument.create();
             const pageIndices = Array.from({ length: MAX_PAGES }, (_, idx) => idx);
             const copiedPages = await chunkDoc.copyPages(pdfDoc, pageIndices);
-            copiedPages.forEach(p => chunkDoc.addPage(p));
+            copiedPages.forEach((p) => chunkDoc.addPage(p));
             const chunkBytes = await chunkDoc.save();
-            finalFile = new File([chunkBytes], "truncated.pdf", { type: 'application/pdf' });
+            finalFile = new File([chunkBytes], "truncated.pdf", { type: "application/pdf" });
           }
         } catch (err) {
           console.error("Error processing PDF with pdf-lib, falling back to original", err);
         }
-        
+
         const base64 = await fileToBase64(finalFile);
-        let mimeType = finalFile.type || 'application/pdf';
-        parts.push({ inlineData: { data: base64.split(",")[1], mimeType } });
+        const mimeType = finalFile.type || "application/pdf";
+        attachmentParts.push({ inlineData: { data: base64.split(",")[1], mimeType } });
       } else {
         const base64 = await fileToBase64(pdfFile);
         let mimeType = pdfFile.type;
         if (!mimeType) {
-          if (fileName.endsWith('.png')) mimeType = 'image/png';
-          else if (fileName.endsWith('.jpg') || fileName.endsWith('.jpeg')) mimeType = 'image/jpeg';
-          else mimeType = 'text/plain';
+          if (fileName.endsWith(".png")) mimeType = "image/png";
+          else if (fileName.endsWith(".jpg") || fileName.endsWith(".jpeg")) mimeType = "image/jpeg";
+          else mimeType = "text/plain";
         }
-        parts.push({ inlineData: { data: base64.split(",")[1], mimeType } });
+        attachmentParts.push({ inlineData: { data: base64.split(",")[1], mimeType } });
       }
     }
 
-    const response = await executeGeminiWithModelFallback((model) =>
-      ai.models.generateContent({
-        model,
-        contents: {
-          parts: parts,
-        },
-        config: {
-          temperature: 0.5,
-        },
-      })
+    const data = await postGeminiApi<{ guide: string }>(
+      "/api/gemini/study-guide",
+      { category, attachmentParts },
+      180000
     );
 
-    const text = response.text;
-    if (!text) {
-      throw new Error("No text returned from Gemini API");
+    if (!data.guide) {
+      throw new Error("No text returned from study guide API");
     }
 
-    return text;
+    return data.guide;
   } catch (error: any) {
-    console.warn("Error or permission limit generating study guide with Gemini, using comprehensive fallback guide:", error?.message || error);
-    const errorStr = typeof error === 'object' ? JSON.stringify(error) : String(error);
-    if (error?.message?.includes("exceeds the maximum number of tokens allowed") || errorStr.includes("exceeds the maximum number of tokens allowed")) {
+    console.warn("Error or permission limit generating study guide, using comprehensive fallback guide:", error?.message || error);
+    const errorStr = typeof error === "object" ? JSON.stringify(error) : String(error);
+    if (
+      error?.message?.includes("exceeds the maximum number of tokens allowed") ||
+      errorStr.includes("exceeds the maximum number of tokens allowed")
+    ) {
       throw new Error("The uploaded document is too large (exceeds the 1 million token limit). Please upload a smaller file or a specific chapter.");
     }
-    // Return high-quality structured guide so the user is never blocked
     return generateComprehensiveStudyGuideFallback(category);
   }
 }
@@ -144,51 +106,19 @@ Write the guide in clear, engaging Markdown formatting.
 export async function generateAdaptiveQuestion(
   company: string,
   category: string,
-  difficulty: 'easy' | 'medium' | 'hard',
+  difficulty: "easy" | "medium" | "hard",
   previousContext?: { question: string; answeredCorrectly: boolean }
 ): Promise<Question> {
-  let adaptivePrompt = `Generate one ${difficulty} difficulty multiple-choice question for ${company} in the category of "${category}".\n`;
-  
-  if (previousContext) {
-    if (previousContext.answeredCorrectly) {
-      adaptivePrompt += `The user previously answered a question correctly in this category. Make this new question slightly more challenging or explore a more advanced facet of the topic.`;
-    } else {
-      adaptivePrompt += `The user previously answered a question incorrectly in this category: "${previousContext.question}". Make this new question slightly easier and focus on reinforcing the core concepts related to that topic.`;
-    }
-  }
-
-  adaptivePrompt += `\nProvide 4 or 5 options. Make sure one is decisively correct. Output a JSON object with properties: question, options, answer, explanation, category (must be exactly "${category}"), difficulty (must be exactly "${difficulty}").`;
-
   try {
-    const apiPromise = executeGeminiWithModelFallback((model) =>
-      ai.models.generateContent({
-        model,
-        contents: { parts: [{ text: adaptivePrompt }] },
-        config: {
-          responseMimeType: "application/json",
-          maxOutputTokens: 2048,
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              question: { type: Type.STRING },
-              passage: { type: Type.STRING, description: "The reading passage if applicable" },
-              options: { type: Type.ARRAY, items: { type: Type.STRING } },
-              answer: { type: Type.STRING },
-              explanation: { type: Type.STRING },
-              category: { type: Type.STRING },
-              difficulty: { type: Type.STRING }
-            },
-            required: ["question", "options", "answer", "explanation", "category", "difficulty"]
-          }
-        }
-      })
+    const data = await postGeminiApi<{ question: Question }>(
+      "/api/gemini/adaptive-question",
+      { company, category, difficulty, previousContext },
+      65000
     );
-
-    const response = await withTimeout(apiPromise, 60000, "Gemini API timeout while generating adaptive question");
-    const jsonStr = response.text?.trim() || "{}";
-    const q = JSON.parse(jsonStr);
-    
-    return { ...q, id: `adaptive-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`, company, difficulty };
+    if (!data.question) {
+      throw new Error("No adaptive question returned.");
+    }
+    return data.question;
   } catch (error) {
     console.error("Error generating adaptive question:", error);
     throw new Error("Failed to generate adaptive question.");
@@ -196,55 +126,17 @@ export async function generateAdaptiveQuestion(
 }
 
 export async function generateMockAssessment(company: string): Promise<Question[]> {
-  const prompt = `Generate a realistic, high-quality mock assessment test for ${company}.
-If the company is "PwC", specifically emulate the "PwC Cornerstone Assessment Nigeria" which is typically comprised of SHL or Predictive Index style questions encompassing Deductive Reasoning, Inductive Reasoning, Numerical Reasoning, and Work Style Preferences (Situational Judgement).
-
-Create exactly 15 unique questions spread evenly across the following categories based on typical corporate testing formats:
-- Numerical Reasoning (include data interpretation, percentages, ratios, probability)
-- Verbal Reasoning / Reading Comprehension
-- Logical / Inductive / Deductive Reasoning
-- Situational Judgement / Soft Skills
-
-Make the questions challenging, mimicking real assessment difficulty. Provide 4 or 5 options for each question.
-Ensure the final output is a JSON list.`;
-
   try {
-    const apiPromise = executeGeminiWithModelFallback((model) =>
-      ai.models.generateContent({
-        model,
-        contents: {
-          parts: [{ text: prompt }],
-        },
-        config: {
-          responseMimeType: "application/json",
-          maxOutputTokens: 8192,
-          responseSchema: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                question: { type: Type.STRING },
-                passage: { type: Type.STRING },
-                options: { type: Type.ARRAY, items: { type: Type.STRING } },
-                answer: { type: Type.STRING },
-                explanation: { type: Type.STRING, description: "Detailed explanation of why the answer is correct." },
-                category: { type: Type.STRING, description: "One of: Numerical Reasoning, Verbal Reasoning, Logical Reasoning, Situational Judgement" },
-                difficulty: { type: Type.STRING, description: "Strictly one of: easy, medium, hard" },
-              },
-              required: ["question", "options", "answer", "explanation", "category", "difficulty"],
-            },
-          },
-        },
-      })
+    const data = await postGeminiApi<{ questions: Question[] }>(
+      "/api/gemini/mock-assessment",
+      { company },
+      185000
     );
-
-    const response = await withTimeout(apiPromise, 180000, "Gemini API timeout while generating mock data");
-    const jsonStr = response.text?.trim() || "[]";
-    const questions = JSON.parse(jsonStr);
-    
-    // Add unique IDs
-    return questions.map((q: any, i: number) => ({ ...q, id: `mock-${company}-${Date.now()}-${i}`, company }));
-  } catch (error) {
+    if (Array.isArray(data.questions) && data.questions.length > 0) {
+      return data.questions;
+    }
+    return getCuratedMockAssessment(company);
+  } catch {
     console.log("[Gemini] API unavailable for mock assessment, serving authentic curated assessment questions.");
     return getCuratedMockAssessment(company);
   }
@@ -454,33 +346,6 @@ export function getCuratedMockAssessment(company: string): Question[] {
   ];
 }
 
-const PROMPT = `Act as a Senior Data Scientist and GMAT Tutor.
-Data Processing: Analyze the uploaded files. Extract unique questions. 
-
-IMPORTANT: Extract a MAXIMUM of 30 high-quality unique questions per file. If the file has more, only take the first 30. This ensures the output does not get cut off.
-
-CRITICAL RULES:
-1. If a question relies on a chart, graph, table, or diagram, DO NOT SKIP IT. Instead, meticulously analyze the visual data and convert it into a well-formatted Markdown table or detailed text description. Embed this directly at the beginning of the 'question' text so the user has all the data required to solve it. Only skip pure spatial reasoning questions (e.g., 'which shape comes next') that absolutely cannot be represented as text or tables.
-2. For fractions and math equations, format them clearly using plain text or simple markdown (e.g., 1/2 or a/b). Ensure the question is properly structured and readable.
-3. For verbal questions, ALWAYS include the instruction (e.g., 'Choose the antonym for the following word:', 'Select the synonym:'). If the original text lacks instructions, infer them from the options and add them explicitly to the question text.
-4. For reading comprehension questions, it is MANDATORY to separate the complete source passage from the question instruction. Put the full passage into the 'passage' property, and only the specific question being asked in the 'question' property. If multiple questions refer to the same passage, you MUST duplicate the full passage into the 'passage' property for EVERY single question that relies on it. Do not use cross-references like "refer to the passage above" without including the passage.
-5. Assess the complexity of the question and its cognitive demands. Automatically tag the question's 'difficulty' level strictly as exactly "easy", "medium", or "hard".
-
-Categorize each question strictly into one of the following categories:
-- Numerical Reasoning
-- Data Analysis
-- Reading Comprehension
-- Sentence Correction
-- Antonyms/Synonyms
-- Critical Reasoning
-- Current Affairs
-- Soft Skills / Situational Judgment
-
-Logic Check: If a question is about Nigerian politics or economics, compare it against 2026 facts. If the answer in the PDF is outdated, update it and provide a "Context Note" in the explanation.
-Explanation Style: Use "First Principles" thinking. Explain why the wrong options are wrong. Provide a "Work Smarter" explanation (shortcuts, GMAT logic, or "Elimination" tactics).
-
-Convert these files into a JSON list of questions.`;
-
 function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -494,74 +359,13 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
   });
 }
 
-async function processWithGemini(parts: any[], retryCount = 0): Promise<any[]> {
-  const MAX_RETRIES = 3;
-  
-  try {
-    const apiPromise = executeGeminiWithModelFallback((model) =>
-      ai.models.generateContent({
-        model,
-        contents: {
-          parts: [...parts, { text: PROMPT }],
-        },
-        config: {
-          responseMimeType: "application/json",
-          maxOutputTokens: 16384, // Increased to handle more questions
-          responseSchema: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                question: { type: Type.STRING, description: "The question text, including explicit instructions for verbal questions" },
-                passage: { type: Type.STRING, description: "The full reading comprehension passage, if applicable." },
-                options: { type: Type.ARRAY, items: { type: Type.STRING }, description: "List of multiple choice options" },
-                answer: { type: Type.STRING, description: "The correct option exactly as it appears in the options list" },
-                explanation: { type: Type.STRING, description: "Detailed explanation including 'Work Smarter' tips and context notes" },
-                category: { type: Type.STRING, description: "Strictly one of: Numerical Reasoning, Data Analysis, Reading Comprehension, Sentence Correction, Antonyms/Synonyms, Critical Reasoning, Current Affairs, Soft Skills / Situational Judgment" },
-                difficulty: { type: Type.STRING, description: "Strictly one of: easy, medium, hard based on cognitive demands" },
-              },
-              required: ["question", "options", "answer", "explanation", "category", "difficulty"],
-            },
-          },
-        },
-      })
-    );
-
-    const response = await withTimeout(apiPromise, 300000, "Gemini API timeout");
-    let jsonStr = response.text?.trim() || "[]";
-    
-    // Attempt to repair truncated JSON if it looks like an array that didn't close
-    if (jsonStr.startsWith('[') && !jsonStr.endsWith(']')) {
-      console.warn("[Gemini] Truncated JSON detected. Attempting repair...");
-      // Find the last complete object in the array
-      const lastObjectEnd = jsonStr.lastIndexOf('}');
-      if (lastObjectEnd !== -1) {
-        jsonStr = jsonStr.substring(0, lastObjectEnd + 1) + ']';
-      } else {
-        jsonStr += ']';
-      }
-    }
-    
-    try {
-      return JSON.parse(jsonStr);
-    } catch (parseErr) {
-      console.error("[Gemini] JSON Parse Error after repair attempt:", parseErr);
-      console.log("[Gemini] Raw response snippet:", jsonStr.substring(jsonStr.length - 100));
-      throw parseErr;
-    }
-  } catch (err: any) {
-    const isQuotaError = err?.message?.includes("429") || err?.message?.includes("RESOURCE_EXHAUSTED") || err?.status === 429;
-    const isNetworkError = err?.message?.includes("Rpc failed") || err?.message?.includes("xhr error") || err?.message?.includes("fetch");
-    
-    if ((isQuotaError || isNetworkError) && retryCount < MAX_RETRIES) {
-      const baseDelay = isQuotaError ? 10000 : 2000; // 10s base for quota errors
-      const delay = Math.pow(2, retryCount) * baseDelay + Math.random() * 2000;
-      console.log(`${isQuotaError ? 'Quota (429)' : 'Network'} error detected. Retrying in ${Math.round(delay)}ms... (Attempt ${retryCount + 1}/${MAX_RETRIES})`);
-      await new Promise(resolve => setTimeout(resolve, delay));
-      return processWithGemini(parts, retryCount + 1);
-    }
-    throw err;
-  }
+async function processWithGemini(parts: any[]): Promise<any[]> {
+  const data = await postGeminiApi<{ questions: any[] }>(
+    "/api/gemini/extract-questions",
+    { parts },
+    310000
+  );
+  return Array.isArray(data.questions) ? data.questions : [];
 }
 
 export async function extractQuestionsFromFiles(
@@ -810,55 +614,18 @@ export async function extractQuestionsFromFiles(
 }
 
 export async function generateKnowledgeCheck(content: string): Promise<Question[]> {
-  const prompt = `Based on the following study guide content, generate 5 multiple-choice questions to test the user's understanding.
-Each question should focus on a key takeaway, strategy, or fact from the text.
-
-Study Guide Content:
-${content.substring(0, 10000)}
-
-Ensure the final output is a JSON list.`;
-
   try {
-    const apiPromise = executeGeminiWithModelFallback((model) =>
-      ai.models.generateContent({
-        model,
-        contents: {
-          parts: [{ text: prompt }],
-        },
-        config: {
-          responseMimeType: "application/json",
-          maxOutputTokens: 8192,
-          responseSchema: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                question: { type: Type.STRING },
-                passage: { type: Type.STRING },
-                options: { type: Type.ARRAY, items: { type: Type.STRING } },
-                answer: { type: Type.STRING },
-                explanation: { type: Type.STRING, description: "Why this answer is correct based on the guide." },
-                difficulty: { type: Type.STRING, description: "Strictly one of: easy, medium, hard" },
-              },
-              required: ["question", "options", "answer", "explanation", "difficulty"],
-            },
-          },
-        },
-      })
+    const data = await postGeminiApi<{ questions: Question[] }>(
+      "/api/gemini/knowledge-check",
+      { content },
+      65000
     );
-
-    const response = await withTimeout(apiPromise, 60000, "Gemini API timeout while generating knowledge check");
-    const jsonStr = response.text?.trim() || "[]";
-    const questions = JSON.parse(jsonStr);
-    
-    if (Array.isArray(questions) && questions.length > 0) {
-      return questions.map((q: any, i: number) => ({ ...q, id: `check-${Date.now()}-${i}`, category: "Knowledge Check" }));
+    if (Array.isArray(data.questions) && data.questions.length > 0) {
+      return data.questions;
     }
-    // Fall back to direct guide parsing if AI returned empty array
     return generateFallbackKnowledgeCheck(content);
   } catch (error: any) {
     console.warn("[Gemini] API error during knowledge check generation, extracting directly from study guide content:", error?.message || error);
-    // Graceful fallback: synthesize 5 high-yield multiple-choice questions from the actual guide text
     return generateFallbackKnowledgeCheck(content);
   }
 }
@@ -1072,76 +839,23 @@ In modern graduate trainee psychometric assessments (such as KPMG, PwC, EY, Delo
 
 export async function migrateLegacyQuestions(questions: Question[]): Promise<Question[]> {
   try {
-    const prompt = `The following list of questions represents a legacy format where Reading Comprehension passages were prepended to the instruction in the 'question' field.
-For each question provided:
-1. If the 'question' field contains a long passage followed by a specific instruction/question at the end, extract the passage into the 'passage' field and leave only the specific instruction in the 'question' field.
-2. Ensure you preserve the 'id', 'options', 'answer', 'explanation', 'category', 'company', and 'difficulty' completely unchanged. DO NOT modify any missing fields except splitting passage and question.
-If the question text doesn't contain a long passage, just leave 'passage' empty and 'question' as is.
-
-Format your output as a JSON array matching the exact same questions with the newly separated properties.
-
-Input Questions:
-${JSON.stringify(questions, null, 2)}`;
-
-    const apiPromise = executeGeminiWithModelFallback((model) =>
-      ai.models.generateContent({
-        model,
-        contents: { parts: [{ text: prompt }] },
-        config: {
-          responseMimeType: "application/json",
-          maxOutputTokens: 8192,
-          responseSchema: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                id: { type: Type.STRING },
-                question: { type: Type.STRING },
-                passage: { type: Type.STRING, description: "The extracted reading passage, if any." },
-                options: { type: Type.ARRAY, items: { type: Type.STRING } },
-                answer: { type: Type.STRING },
-                explanation: { type: Type.STRING },
-                category: { type: Type.STRING },
-                company: { type: Type.STRING },
-                difficulty: { type: Type.STRING },
-              },
-              required: ["id", "question", "options", "answer", "explanation", "category", "difficulty"],
-            },
-          },
-        },
-      })
+    const data = await postGeminiApi<{ questions: Question[] }>(
+      "/api/gemini/migrate-questions",
+      { questions },
+      65000
     );
-
-    const ms = 60000;
-    const response = await new Promise<any>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`Migration timed out after ${ms}ms`)), ms);
-      apiPromise.then(resolve).catch(reject).finally(() => clearTimeout(timer));
-    });
-
-    let responseText = response.text || "[]";
-    responseText = responseText.trim();
-    
-    if (responseText.startsWith('[') && !responseText.endsWith(']')) {
-      console.warn("[Gemini] Truncated JSON detected in migration. Attempting repair...");
-      const lastObjectEnd = responseText.lastIndexOf('}');
-      if (lastObjectEnd !== -1) {
-        responseText = responseText.substring(0, lastObjectEnd + 1) + ']';
-      } else {
-        responseText += ']';
-      }
+    if (Array.isArray(data.questions) && data.questions.length > 0) {
+      return data.questions;
     }
-    
-    const migrated = JSON.parse(responseText) as Question[];
-    return migrated;
+    return questions;
   } catch (error) {
     console.warn("Migration with Gemini failed or had permission limit, applying programmatic fallback:", error);
-    // Programmatic fallback: separate passages if question text starts with long text
-    return questions.map(q => {
+    return questions.map((q) => {
       if (q.passage || !q.question) return q;
       const paragraphs = q.question.split(/\n\s*\n/);
       if (paragraphs.length >= 2) {
         const lastPara = paragraphs[paragraphs.length - 1];
-        const passage = paragraphs.slice(0, -1).join('\n\n');
+        const passage = paragraphs.slice(0, -1).join("\n\n");
         return { ...q, passage, question: lastPara };
       }
       return q;
