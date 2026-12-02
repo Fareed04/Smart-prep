@@ -1,4 +1,4 @@
-import { Play, FileText, Settings, Plus, Building2, Clock, Target, Sparkles } from 'lucide-react';
+import { Play, Plus, RotateCcw, Sparkles, ChevronDown } from 'lucide-react';
 import { Question } from '../types';
 import { cn } from '../lib/utils';
 
@@ -23,12 +23,14 @@ interface ReadyScreenProps {
   setIsZenMode: (val: boolean) => void;
 }
 
-export function ReadyScreen({ 
-  pool, 
-  onStart, 
-  onAddMore, 
-  onUploadDifferent, 
-  masteryMode, 
+const DURATION_PRESETS = [15, 30, 45, 60];
+
+export function ReadyScreen({
+  pool,
+  onStart,
+  onAddMore,
+  onUploadDifferent,
+  masteryMode,
   setMasteryMode,
   selectedCompany,
   setSelectedCompany,
@@ -41,320 +43,437 @@ export function ReadyScreen({
   isPracticeMode,
   setIsPracticeMode,
   isZenMode,
-  setIsZenMode
+  setIsZenMode,
 }: ReadyScreenProps) {
-  // Treat undefined company as 'KPMG' for legacy questions
-  const companiesInPool = Array.from(new Set(pool.map(q => q.company || 'KPMG'))) as string[];
-  
-  const companyFilteredPool = selectedCompany === 'All' 
-    ? pool 
-    : pool.filter(q => (q.company || 'KPMG') === selectedCompany);
-    
-  const categoriesInPool = Array.from(new Set(companyFilteredPool.map(q => q.category).filter(Boolean))) as string[];
-  
-  const categoryFilteredPool = selectedCategory === 'All'
-    ? companyFilteredPool
-    : companyFilteredPool.filter(q => q.category === selectedCategory);
-    
-  const difficultiesInPool = Array.from(new Set(categoryFilteredPool.map(q => q.difficulty).filter(Boolean))) as string[];
-  
-  const finalFilteredPool = selectedDifficulty === 'All'
-    ? categoryFilteredPool
-    : categoryFilteredPool.filter(q => q.difficulty === selectedDifficulty);
-  
+  // Treat undefined company as 'KPMG' for legacy questions, sorted by count descending
+  const companyCounts = pool.reduce<Record<string, number>>((acc, q) => {
+    const key = q.company || 'KPMG';
+    acc[key] = (acc[key] || 0) + 1;
+    return acc;
+  }, {});
+  const companiesInPool = Object.keys(companyCounts).sort(
+    (a, b) => companyCounts[b] - companyCounts[a]
+  );
+
+  const companyFilteredPool =
+    selectedCompany === 'All'
+      ? pool
+      : pool.filter((q) => (q.company || 'KPMG') === selectedCompany);
+
+  const categoryCounts = companyFilteredPool.reduce<Record<string, number>>((acc, q) => {
+    if (q.category) {
+      acc[q.category] = (acc[q.category] || 0) + 1;
+    }
+    return acc;
+  }, {});
+  const categoriesInPool = Object.keys(categoryCounts).sort(
+    (a, b) => categoryCounts[b] - categoryCounts[a]
+  );
+
+  const effectiveCategory =
+    selectedCategory === 'All' || categoriesInPool.includes(selectedCategory)
+      ? selectedCategory
+      : 'All';
+
+  const categoryFilteredPool =
+    effectiveCategory === 'All'
+      ? companyFilteredPool
+      : companyFilteredPool.filter((q) => q.category === effectiveCategory);
+
+  const difficultyCounts = categoryFilteredPool.reduce<Record<string, number>>((acc, q) => {
+    if (q.difficulty) {
+      acc[q.difficulty] = (acc[q.difficulty] || 0) + 1;
+    }
+    return acc;
+  }, {});
+  const difficultyOrder = ['easy', 'medium', 'hard'];
+  const difficultiesInPool = Object.keys(difficultyCounts).sort(
+    (a, b) => difficultyOrder.indexOf(a.toLowerCase()) - difficultyOrder.indexOf(b.toLowerCase())
+  );
+
+  const effectiveDifficulty =
+    selectedDifficulty === 'All' || difficultiesInPool.includes(selectedDifficulty)
+      ? selectedDifficulty
+      : 'All';
+
+  const finalFilteredPool =
+    effectiveDifficulty === 'All'
+      ? categoryFilteredPool
+      : categoryFilteredPool.filter((q) => q.difficulty === effectiveDifficulty);
+
   const poolSize = finalFilteredPool.length;
+  const sessionQuestionCount = Math.min(30, poolSize);
+  const hasActiveFilters =
+    selectedCompany !== 'All' || effectiveCategory !== 'All' || effectiveDifficulty !== 'All';
+
+  const handleCompanyChange = (nextCompany: string) => {
+    setSelectedCompany(nextCompany);
+    const nextPool =
+      nextCompany === 'All'
+        ? pool
+        : pool.filter((q) => (q.company || 'KPMG') === nextCompany);
+    if (selectedCategory !== 'All' && !nextPool.some((q) => q.category === selectedCategory)) {
+      setSelectedCategory('All');
+    }
+    if (selectedDifficulty !== 'All' && !nextPool.some((q) => q.difficulty === selectedDifficulty)) {
+      setSelectedDifficulty('All');
+    }
+  };
+
+  const handleCategoryChange = (nextCategory: string) => {
+    setSelectedCategory(nextCategory);
+    const nextPool =
+      nextCategory === 'All'
+        ? companyFilteredPool
+        : companyFilteredPool.filter((q) => q.category === nextCategory);
+    if (selectedDifficulty !== 'All' && !nextPool.some((q) => q.difficulty === selectedDifficulty)) {
+      setSelectedDifficulty('All');
+    }
+  };
+
+  const handleResetFilters = () => {
+    setSelectedCompany('All');
+    setSelectedCategory('All');
+    setSelectedDifficulty('All');
+  };
 
   return (
-    <div className="max-w-2xl mx-auto px-3 sm:px-6 py-4 sm:py-6 animate-in fade-in zoom-in-95 duration-500">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl shadow-xl border border-slate-200 dark:border-slate-800 p-4 sm:p-8 text-center space-y-6 sm:space-y-8">
-        <div className="inline-flex items-center justify-center w-16 h-16 sm:w-20 sm:h-20 bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400 rounded-full mb-1 sm:mb-2">
-          <FileText className="w-8 h-8 sm:w-10 sm:h-10" />
-        </div>
-        
-        <div className="space-y-4 sm:space-y-6">
-          <div className="space-y-1.5 sm:space-y-2">
-            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">Documents Processed!</h1>
-            <p className="text-sm sm:text-lg text-slate-600 dark:text-slate-400">
-              Successfully extracted a pool of <span className="font-semibold text-slate-900 dark:text-white">{pool.length}</span> total questions.
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-10 animate-in fade-in duration-300">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-200/80 dark:divide-slate-800">
+        {/* Header */}
+        <div className="p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
+              Ready to Practice
+            </h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400 tabular-nums">
+              <span className="font-medium text-slate-900 dark:text-slate-200">{pool.length}</span> questions ready
+              <span className="mx-2 text-slate-300 dark:text-slate-700" aria-hidden="true">·</span>
+              Up to 30 per session
             </p>
           </div>
 
-          {companiesInPool.length > 0 && (
-            <div className="bg-slate-50 dark:bg-slate-800/50 p-4 sm:p-6 rounded-xl sm:rounded-2xl border border-slate-100 dark:border-slate-800 space-y-3 sm:space-y-4">
-              <div className="flex items-center justify-center space-x-2 text-slate-700 dark:text-slate-300 font-medium text-sm sm:text-base">
-                <Building2 className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600 dark:text-blue-400" />
-                <span>Filter by Company</span>
-              </div>
-              <div className="flex flex-wrap justify-center gap-2">
-                <button
-                  onClick={() => setSelectedCompany('All')}
-                  className={cn(
-                    "px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-medium transition-all border-2 cursor-pointer",
-                    selectedCompany === 'All'
-                      ? "bg-blue-600 border-blue-600 text-white"
-                      : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:border-blue-400"
-                  )}
-                >
-                  All Companies ({pool.length})
-                </button>
-                {companiesInPool.map(company => (
-                  <button
-                    key={company}
-                    onClick={() => setSelectedCompany(company)}
-                    className={cn(
-                      "px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-medium transition-all border-2 cursor-pointer",
-                      selectedCompany === company
-                        ? "bg-blue-600 border-blue-600 text-white"
-                        : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:border-blue-400"
-                    )}
-                  >
-                    {company} ({pool.filter(q => (q.company || 'KPMG') === company).length})
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {categoriesInPool.length > 0 && (
-            <div className="bg-slate-50 dark:bg-slate-800/50 p-4 sm:p-6 rounded-xl sm:rounded-2xl border border-slate-100 dark:border-slate-800 space-y-3 sm:space-y-4">
-              <div className="flex items-center justify-center space-x-2 text-slate-700 dark:text-slate-300 font-medium text-sm sm:text-base">
-                <FileText className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600 dark:text-blue-400" />
-                <span>Filter by Category</span>
-              </div>
-              <div className="flex flex-wrap justify-center gap-2">
-                <button
-                  onClick={() => setSelectedCategory('All')}
-                  className={cn(
-                    "px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-medium transition-all border-2 cursor-pointer",
-                    selectedCategory === 'All'
-                      ? "bg-blue-600 border-blue-600 text-white"
-                      : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:border-blue-400"
-                  )}
-                >
-                  All Categories ({companyFilteredPool.length})
-                </button>
-                {categoriesInPool.map(category => (
-                  <button
-                    key={category}
-                    onClick={() => setSelectedCategory(category)}
-                    className={cn(
-                      "px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-medium transition-all border-2 cursor-pointer",
-                      selectedCategory === category
-                        ? "bg-blue-600 border-blue-600 text-white"
-                        : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:border-blue-400"
-                    )}
-                  >
-                    {category} ({companyFilteredPool.filter(q => q.category === category).length})
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {difficultiesInPool.length > 0 && (
-            <div className="bg-slate-50 dark:bg-slate-800/50 p-4 sm:p-6 rounded-xl sm:rounded-2xl border border-slate-100 dark:border-slate-800 space-y-3 sm:space-y-4">
-              <div className="flex items-center justify-center space-x-2 text-slate-700 dark:text-slate-300 font-medium text-sm sm:text-base">
-                <Target className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600 dark:text-blue-400" />
-                <span>Filter by Difficulty</span>
-              </div>
-              <div className="flex flex-wrap justify-center gap-2">
-                <button
-                  onClick={() => setSelectedDifficulty('All')}
-                  className={cn(
-                    "px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-medium transition-all border-2 cursor-pointer",
-                    selectedDifficulty === 'All'
-                      ? "bg-blue-600 border-blue-600 text-white"
-                      : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:border-blue-400"
-                  )}
-                >
-                  All Difficulties ({categoryFilteredPool.length})
-                </button>
-                {difficultiesInPool.map(diff => (
-                  <button
-                    key={diff}
-                    onClick={() => setSelectedDifficulty(diff)}
-                    className={cn(
-                      "px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-medium transition-all border-2 cursor-pointer",
-                      selectedDifficulty === diff
-                        ? "bg-blue-600 border-blue-600 text-white"
-                        : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:border-blue-400"
-                    )}
-                  >
-                    <span className="capitalize">{diff}</span> ({categoryFilteredPool.filter(q => q.difficulty === diff).length})
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 sm:space-x-4 py-2">
-            <button 
-              onClick={() => setMasteryMode(true)}
-              className={cn(
-                "flex-1 p-3.5 sm:p-4 rounded-2xl border-2 transition-all text-left cursor-pointer",
-                masteryMode ? 'border-blue-600 bg-blue-50 dark:bg-blue-900/20' : 'border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900'
-              )}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onAddMore}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
             >
-              <div className="font-bold text-sm sm:text-base text-slate-900 dark:text-white">Mastery Mode</div>
-              <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Prioritizes unmastered questions to help you memorize the entire pool.</div>
+              <Plus className="w-4 h-4" />
+              <span>Add Docs</span>
             </button>
-            <button 
-              onClick={() => setMasteryMode(false)}
-              className={cn(
-                "flex-1 p-3.5 sm:p-4 rounded-2xl border-2 transition-all text-left cursor-pointer",
-                !masteryMode ? 'border-blue-600 bg-blue-50 dark:bg-blue-900/20' : 'border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900'
-              )}
+            <button
+              type="button"
+              onClick={onUploadDifferent}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
             >
-              <div className="font-bold text-sm sm:text-base text-slate-900 dark:text-white">Standard Mode</div>
-              <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Random selection from the pool for a standard simulation.</div>
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Start Fresh</span>
             </button>
           </div>
+        </div>
 
-          <div className="bg-slate-50 dark:bg-slate-800/50 p-6 rounded-2xl border border-slate-100 dark:border-slate-800 space-y-6">
-            {/* Practice Mode Toggle */}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-3 text-left">
-                <div className="p-2 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-lg">
-                  <Clock className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="font-semibold text-slate-900 dark:text-white">Practice Mode (No Timer)</div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400">Remove time limits for a relaxed experience.</div>
-                </div>
-              </div>
+        {/* Filters — 3 clean dropdowns instead of pill walls */}
+        <div className="p-5 sm:p-7 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Question Scope
+            </h2>
+            {hasActiveFilters && (
               <button
                 type="button"
-                onClick={() => setIsPracticeMode(!isPracticeMode)}
-                className={cn(
-                  "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-2",
-                  isPracticeMode ? "bg-blue-600" : "bg-slate-200 dark:bg-slate-700"
-                )}
-                role="switch"
-                aria-checked={isPracticeMode}
+                onClick={handleResetFilters}
+                className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
               >
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out",
-                    isPracticeMode ? "translate-x-5" : "translate-x-0"
-                  )}
-                />
+                Reset filters
               </button>
-            </div>
-
-            {/* Zen Mode Toggle */}
-            <div className="flex items-center justify-between p-3.5 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-900/60 mt-3">
-              <div className="text-left pr-4">
-                <div className="flex items-center space-x-1.5">
-                  <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                  <span className="font-semibold text-slate-900 dark:text-white text-sm">Zen Mode (Distraction-Free)</span>
-                </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Full app immersion: hides all menus, top nav, sidebars & alerts for 100% test focus.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsZenMode(!isZenMode)}
-                className={cn(
-                  "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2",
-                  isZenMode ? "bg-indigo-600" : "bg-slate-200 dark:bg-slate-700"
-                )}
-                role="switch"
-                aria-checked={isZenMode}
-              >
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out",
-                    isZenMode ? "translate-x-5" : "translate-x-0"
-                  )}
-                />
-              </button>
-            </div>
-
-            {/* Quiz Duration Slider */}
-            {!isPracticeMode ? (
-              <div className="space-y-4 pt-4 border-t border-slate-100 dark:border-slate-800 animate-in fade-in slide-in-from-top-2 duration-200">
-                <div className="flex items-center justify-between text-slate-700 dark:text-slate-300 font-medium">
-                  <span>Quiz Duration</span>
-                  <div className="bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 px-3 py-1 rounded-lg text-sm font-bold">
-                    {quizDuration} minutes
-                  </div>
-                </div>
-                <input
-                  type="range"
-                  min="10"
-                  max="120"
-                  step="5"
-                  value={quizDuration}
-                  onChange={(e) => setQuizDuration(parseInt(e.target.value, 10))}
-                  className="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-600"
-                />
-                <div className="flex justify-between text-xs text-slate-500 font-medium">
-                  <span>10 min</span>
-                  <span>120 min</span>
-                </div>
-              </div>
-            ) : (
-              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 text-sm text-blue-600 dark:text-blue-400 font-medium text-left bg-blue-50/50 dark:bg-blue-900/10 p-3 rounded-xl">
-                ✨ Untimed Practice Mode is active. Focus on learning without any time constraints!
-              </div>
             )}
           </div>
 
-          {poolSize < 30 ? (
-            <div className="bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800 p-4 rounded-xl text-amber-800 dark:text-amber-300 text-sm">
-              <p className="font-medium">Selected pool size is {poolSize}.</p>
-              <p>Real assessments typically have at least 30 questions. You can proceed with a shorter simulation or add more documents!</p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            {/* Company Select */}
+            <div className="space-y-1.5">
+              <label
+                htmlFor="ready-company-filter"
+                className="block text-xs font-medium text-slate-600 dark:text-slate-400"
+              >
+                Company
+              </label>
+              <div className="relative">
+                <select
+                  id="ready-company-filter"
+                  value={selectedCompany}
+                  onChange={(e) => handleCompanyChange(e.target.value)}
+                  className="w-full appearance-none rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2.5 pr-9 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600 transition-colors cursor-pointer"
+                >
+                  <option value="All">All companies ({pool.length})</option>
+                  {companiesInPool.map((company) => (
+                    <option key={company} value={company}>
+                      {company} ({companyCounts[company]})
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-4 h-4 text-slate-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+              </div>
             </div>
-          ) : (
-            <p className="text-slate-500 dark:text-slate-500">
-              Your simulation will consist of up to 30 questions selected from the <span className="font-semibold">{selectedCompany === 'All' ? 'entire' : selectedCompany}</span> pool
-              {selectedCategory !== 'All' && <span>, focusing on <span className="font-semibold">{selectedCategory}</span></span>}.
-            </p>
-          )}
+
+            {/* Category Select */}
+            <div className="space-y-1.5">
+              <label
+                htmlFor="ready-category-filter"
+                className="block text-xs font-medium text-slate-600 dark:text-slate-400"
+              >
+                Category
+              </label>
+              <div className="relative">
+                <select
+                  id="ready-category-filter"
+                  value={effectiveCategory}
+                  onChange={(e) => handleCategoryChange(e.target.value)}
+                  className="w-full appearance-none rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2.5 pr-9 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600 transition-colors cursor-pointer"
+                >
+                  <option value="All">All categories ({companyFilteredPool.length})</option>
+                  {categoriesInPool.map((category) => (
+                    <option key={category} value={category}>
+                      {category} ({categoryCounts[category]})
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-4 h-4 text-slate-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+              </div>
+            </div>
+
+            {/* Difficulty Select */}
+            <div className="space-y-1.5">
+              <label
+                htmlFor="ready-difficulty-filter"
+                className="block text-xs font-medium text-slate-600 dark:text-slate-400"
+              >
+                Difficulty
+              </label>
+              <div className="relative">
+                <select
+                  id="ready-difficulty-filter"
+                  value={effectiveDifficulty}
+                  onChange={(e) => setSelectedDifficulty(e.target.value)}
+                  className="w-full appearance-none rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2.5 pr-9 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600 transition-colors cursor-pointer capitalize"
+                >
+                  <option value="All">All levels ({categoryFilteredPool.length})</option>
+                  {difficultiesInPool.map((diff) => (
+                    <option key={diff} value={diff} className="capitalize">
+                      {diff.charAt(0).toUpperCase() + diff.slice(1)} ({difficultyCounts[diff]})
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-4 h-4 text-slate-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+              </div>
+            </div>
+          </div>
         </div>
 
-        <div className="pt-6 space-y-4">
+        {/* Session Setup — Compact 2-column segmented controls */}
+        <div className="p-5 sm:p-7 space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            {/* Selection Mode */}
+            <div className="space-y-2">
+              <span className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+                Question Order
+              </span>
+              <div className="grid grid-cols-2 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setMasteryMode(false)}
+                  className={cn(
+                    "py-2 px-3 text-xs sm:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap",
+                    !masteryMode
+                      ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs"
+                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  )}
+                >
+                  Standard
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMasteryMode(true)}
+                  className={cn(
+                    "py-2 px-3 text-xs sm:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap",
+                    masteryMode
+                      ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs"
+                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  )}
+                >
+                  Mastery
+                </button>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {masteryMode
+                  ? 'Prioritizes unmastered questions first.'
+                  : 'Balanced random mix across the selected pool.'}
+              </p>
+            </div>
+
+            {/* Timer Mode */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
+                  Timer
+                </span>
+                {!isPracticeMode && (
+                  <span className="text-xs font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
+                    {quizDuration} min
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setIsPracticeMode(false)}
+                  className={cn(
+                    "py-2 px-3 text-xs sm:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap",
+                    !isPracticeMode
+                      ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs"
+                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  )}
+                >
+                  Timed
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsPracticeMode(true)}
+                  className={cn(
+                    "py-2 px-3 text-xs sm:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap",
+                    isPracticeMode
+                      ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs"
+                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  )}
+                >
+                  Untimed
+                </button>
+              </div>
+
+              {!isPracticeMode ? (
+                <div className="flex items-center gap-2 pt-0.5">
+                  <div className="flex items-center gap-1 shrink-0">
+                    {DURATION_PRESETS.map((mins) => (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() => setQuizDuration(mins)}
+                        className={cn(
+                          "px-2 py-1 text-xs font-medium rounded-md transition-colors tabular-nums cursor-pointer",
+                          quizDuration === mins
+                            ? "bg-blue-600 text-white"
+                            : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        )}
+                      >
+                        {mins}m
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="range"
+                    aria-label="Quiz duration in minutes"
+                    min="10"
+                    max="120"
+                    step="5"
+                    value={quizDuration}
+                    onChange={(e) => setQuizDuration(parseInt(e.target.value, 10))}
+                    className="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-600"
+                  />
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Practice at your own pace with no countdown.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Zen Mode single clean inline row */}
+          <div className="flex items-center justify-between gap-4 pt-4 border-t border-slate-100 dark:border-slate-800/80">
+            <div className="min-w-0">
+              <div className="text-sm font-medium text-slate-900 dark:text-white">
+                Zen Mode
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Hide navigation and chrome for distraction-free focus.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsZenMode(!isZenMode)}
+              className={cn(
+                "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2",
+                isZenMode ? "bg-indigo-600" : "bg-slate-200 dark:bg-slate-700"
+              )}
+              role="switch"
+              aria-checked={isZenMode}
+              aria-label="Toggle Zen Mode"
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition duration-200",
+                  isZenMode ? "translate-x-5" : "translate-x-0"
+                )}
+              />
+            </button>
+          </div>
+        </div>
+
+        {/* Footer Action Bar */}
+        <div className="p-5 sm:p-7 bg-slate-50/70 dark:bg-slate-900/60 rounded-b-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-0.5 text-left">
+            <div className="text-sm font-medium text-slate-900 dark:text-white tabular-nums">
+              {sessionQuestionCount} {sessionQuestionCount === 1 ? 'question' : 'questions'}
+              <span className="mx-1.5 text-slate-300 dark:text-slate-700" aria-hidden="true">·</span>
+              {isPracticeMode ? 'Untimed' : `${quizDuration} min`}
+              {selectedCompany !== 'All' && (
+                <>
+                  <span className="mx-1.5 text-slate-300 dark:text-slate-700" aria-hidden="true">·</span>
+                  {selectedCompany}
+                </>
+              )}
+            </div>
+            {poolSize === 0 ? (
+              <p className="text-xs text-amber-700 dark:text-amber-400">
+                No questions match these filters. Reset filters or add more documents.
+              </p>
+            ) : poolSize < 30 ? (
+              <p className="text-xs text-amber-700 dark:text-amber-400 tabular-nums">
+                Shorter set ({poolSize} matching). Broaden filters or add docs for 30 questions.
+              </p>
+            ) : (
+              <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                Drawn from {poolSize} matching questions
+                {effectiveCategory !== 'All' ? ` in ${effectiveCategory}` : ''}.
+              </p>
+            )}
+          </div>
+
           <button
+            type="button"
             onClick={onStart}
+            disabled={poolSize === 0}
             className={cn(
-              "w-full flex items-center justify-center space-x-2 px-8 py-4 font-medium rounded-xl transition-all shadow-md hover:shadow-lg text-lg group",
-              isZenMode 
-                ? "bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-600/30" 
+              "inline-flex items-center justify-center gap-2 px-6 py-3 font-medium rounded-xl transition-colors text-sm sm:text-base whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed",
+              isZenMode
+                ? "bg-indigo-600 hover:bg-indigo-700 text-white"
                 : "bg-blue-600 hover:bg-blue-700 text-white"
             )}
           >
             {isZenMode ? (
               <>
-                <Sparkles className="w-6 h-6 group-hover:scale-110 transition-transform text-indigo-200" />
+                <Sparkles className="w-4 h-4" />
                 <span>Start Zen Simulation</span>
               </>
             ) : (
               <>
-                <Play className="w-6 h-6" />
-                <span>Start Simulation Now</span>
+                <Play className="w-4 h-4 fill-current" />
+                <span>Start Simulation</span>
               </>
             )}
           </button>
-          
-          <div className="flex flex-col sm:flex-row gap-4">
-            <button
-              onClick={onAddMore}
-              className="flex-1 flex items-center justify-center space-x-2 px-6 py-3 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-medium rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
-            >
-              <Plus className="w-5 h-5" />
-              <span>Add More Docs</span>
-            </button>
-            <button
-              onClick={onUploadDifferent}
-              className="flex-1 flex items-center justify-center space-x-2 px-6 py-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-            >
-              <Settings className="w-5 h-5" />
-              <span>Clear & Start Fresh</span>
-            </button>
-          </div>
         </div>
       </div>
     </div>
