@@ -4,12 +4,13 @@ import { collection, query, where, orderBy, onSnapshot } from 'firebase/firestor
 import { db, auth, handleFirestoreError, OperationType, isFirestoreQuotaExceeded, FIRESTORE_DATABASE_UPGRADE_URL, FIRESTORE_PRICING_URL } from '../lib/firebase';
 import { getLocalQuizSessions } from './ReportScreen';
 import { QuizSession, Question, QuestionProgress, UserProfile } from '../types';
-import { Play, TrendingUp, Clock, Target, History, AlertCircle, Award, BookOpen, Flame, Zap, Trophy, Star, Sparkles, Database, ExternalLink, X, CheckCircle2, Building2, ArrowRight } from 'lucide-react';
-import { format, startOfMonth, endOfMonth, eachDayOfInterval, subDays, parseISO, isSameDay, isToday } from 'date-fns';
+import { Play, TrendingUp, Target, AlertCircle, Award, BookOpen, Flame, Zap, Trophy, Star, Sparkles, Database, ExternalLink, X, CheckCircle2, Building2, ArrowRight } from 'lucide-react';
+import { format, isToday } from 'date-fns';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { StudyRoadmap } from './StudyRoadmap';
 import { RecentSessionsList } from './RecentSessionsList';
+import { StreakCalendar } from './StreakCalendar';
 import { cn } from '../lib/utils';
 
 interface DashboardProps {
@@ -144,27 +145,6 @@ export function Dashboard({ onStartNew, onQuickStart, onStartZen, onUpgradePool,
   };
 
   const xpProgress = userProfile ? (userProfile.xp % 1000) / 10 : 0;
-
-  // Calendar logic
-  const today = new Date();
-  const monthStart = startOfMonth(today);
-  const monthEnd = endOfMonth(today);
-  const monthDays = eachDayOfInterval({ start: monthStart, end: monthEnd });
-
-  const activeStreakDates: Date[] = [];
-  if (userProfile && userProfile.streak > 0 && userProfile.lastActive) {
-    const lastActiveDate = parseISO(userProfile.lastActive);
-    for (let i = 0; i < userProfile.streak; i++) {
-      activeStreakDates.push(subDays(lastActiveDate, i));
-    }
-  }
-
-  const isDayInStreak = (day: Date) => {
-    return activeStreakDates.some(activeDate => isSameDay(activeDate, day));
-  };
-    
-  const startDayOfWeek = monthStart.getDay();
-  const emptyDays = Array.from({ length: startDayOfWeek }, (_, i) => i);
 
   const questionsAnsweredToday = useMemo(() => {
     return sessions
@@ -660,58 +640,12 @@ export function Dashboard({ onStartNew, onQuickStart, onStartZen, onUpgradePool,
         </div>
 
         {/* Streak Calendar in Row 2 (Right side) */}
-        <div className="lg:col-span-5 xl:col-span-4 bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-3xl shadow-xs border border-slate-200 dark:border-slate-800 flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white flex items-center space-x-2">
-              <Clock className="w-4 h-4 text-amber-500 dark:text-amber-400" />
-              <span>{format(today, 'MMMM yyyy')}</span>
-            </h2>
-            {userProfile && userProfile.streak > 0 && (
-              <span className="px-2 py-0.5 bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 text-xs font-bold rounded-full">
-                {userProfile.streak}d Streak
-              </span>
-            )}
-          </div>
-          <div className="grid grid-cols-7 gap-1 text-center mb-1.5">
-            {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => (
-              <div key={i} className="text-[10px] font-bold text-slate-400">{d}</div>
-            ))}
-          </div>
-          <div className="grid grid-cols-7 gap-1 text-sm flex-1">
-            {emptyDays.map(i => (
-              <div key={`empty-${i}`} className="p-0.5" />
-            ))}
-            {monthDays.map(day => {
-              const active = isDayInStreak(day);
-              const todayMark = isToday(day);
-              return (
-                <div 
-                  key={format(day, 'yyyy-MM-dd')}
-                  className="aspect-square flex items-center justify-center p-0.5"
-                >
-                  <div className={`w-full h-full rounded-lg flex items-center justify-center text-xs font-semibold transition-all ${
-                    active 
-                      ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300 ring-1 ring-amber-400 dark:ring-amber-500' 
-                      : todayMark
-                        ? 'bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400 font-bold border border-blue-400 dark:border-blue-600'
-                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
-                  }`}>
-                    {format(day, 'd')}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-            <span className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" />
-              Practice Active
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full border border-blue-500 inline-block" />
-              Today
-            </span>
-          </div>
+        <div className="lg:col-span-5 xl:col-span-4 flex flex-col">
+          <StreakCalendar
+            userProfile={userProfile}
+            sessions={sessions}
+            onQuickStart={onQuickStart}
+          />
         </div>
 
         {/* ROW 3: Recent Sessions (8 cols) & Professional Badges (4 cols) */}
