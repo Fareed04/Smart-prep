@@ -1579,6 +1579,7 @@ export function QuizScreen({ state, setState, onFinish, onLeave, isZenMode, onTo
         onToggle={() => setIsCalculatorOpen(prev => !prev)} 
         onClose={() => setIsCalculatorOpen(false)}
         hideFloatingTrigger={zenActive}
+        forceDark={zenActive && zenTheme === 'midnight'}
         onInsertToNotes={(calcStr) => {
           setScratchpadNotes(prev => prev ? `${prev}\n${calcStr}` : calcStr);
           setShowScratchpad(true);
