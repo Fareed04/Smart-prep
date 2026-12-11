@@ -58,6 +58,7 @@ export function QuizScreen({ state, setState, onFinish, onLeave, isZenMode, onTo
   const [showPaletteDrawer, setShowPaletteDrawer] = useState(false);
   const [scratchpadNotes, setScratchpadNotes] = useState(() => localStorage.getItem('smartprep_quiz_scratchpad') || '');
   const [isGeneratingAdaptive, setIsGeneratingAdaptive] = useState(false);
+  const [adaptiveError, setAdaptiveError] = useState<string | null>(null);
 
   const zenActive = isZenMode !== undefined ? isZenMode : internalZenMode;
 
@@ -273,6 +274,7 @@ export function QuizScreen({ state, setState, onFinish, onLeave, isZenMode, onTo
           { question: currentQuestion.question, answeredCorrectly: isAnswerCorrect }
         );
 
+        setAdaptiveError(null);
         setState(prev => ({
           ...prev,
           questions: [...prev.questions, nextQuestion],
@@ -282,10 +284,9 @@ export function QuizScreen({ state, setState, onFinish, onLeave, isZenMode, onTo
             [category]: nextDiff
           }
         }));
-      } catch (err) {
+      } catch (err: any) {
         console.error("Failed to generate adaptive question", err);
-        alert("Failed to connect to AI engine. Ending assessment early based on current responses.");
-        handleFinish();
+        setAdaptiveError(err?.message || "Unable to generate the next adaptive question right now.");
       } finally {
         setIsGeneratingAdaptive(false);
       }
@@ -1541,6 +1542,44 @@ export function QuizScreen({ state, setState, onFinish, onLeave, isZenMode, onTo
                 className="flex-1 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-xl transition-colors shadow-md text-sm"
               >
                 Exit to Standard
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Adaptive AI Error Modal */}
+      {adaptiveError && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm px-4">
+          <div className="bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 max-w-md w-full space-y-5">
+            <div className="space-y-2">
+              <h3 className="font-display text-xl font-bold text-slate-950 dark:text-white">
+                Could not generate next question
+              </h3>
+              <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                {adaptiveError}
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setAdaptiveError(null);
+                  handleNext();
+                }}
+                className="flex-1 px-4 py-2.5 min-h-[44px] bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl transition-colors text-sm cursor-pointer"
+              >
+                Retry
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAdaptiveError(null);
+                  handleFinish();
+                }}
+                className="flex-1 px-4 py-2.5 min-h-[44px] bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors text-sm cursor-pointer"
+              >
+                Finish &amp; Score Now
               </button>
             </div>
           </div>

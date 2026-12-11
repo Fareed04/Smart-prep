@@ -14,8 +14,10 @@ import {
   isFuture,
 } from 'date-fns';
 import { ChevronLeft, ChevronRight, Flame, Zap } from 'lucide-react';
+import { motion } from 'motion/react';
 import { QuizSession, UserProfile } from '../types';
 import { cn } from '../lib/utils';
+import { EASE_OUT_EXPO, TACTILE_TAP } from '../lib/motion';
 
 interface StreakCalendarProps {
   userProfile: UserProfile | null;
@@ -40,7 +42,6 @@ export function StreakCalendar({ userProfile, sessions, onQuickStart }: StreakCa
 
   const currentStreak = Math.max(0, userProfile?.streak ?? 0);
 
-  // Build lookup map of active study days from both userProfile.streak and recorded quiz sessions
   const activityMap = useMemo(() => {
     const map = new Map<string, DayActivity>();
 
@@ -53,7 +54,6 @@ export function StreakCalendar({ userProfile, sessions, onQuickStart }: StreakCa
       return entry;
     };
 
-    // 1. Mark consecutive days from userProfile.streak anchored at userProfile.lastActive
     if (currentStreak > 0) {
       let anchorDate = today;
       if (userProfile?.lastActive) {
@@ -68,7 +68,6 @@ export function StreakCalendar({ userProfile, sessions, onQuickStart }: StreakCa
       }
     }
 
-    // 2. Overlay recorded quiz sessions for rich daily counts and past history
     const scoreTotals = new Map<string, number>();
     for (const session of sessions) {
       if (!session.createdAt) continue;
@@ -108,7 +107,6 @@ export function StreakCalendar({ userProfile, sessions, onQuickStart }: StreakCa
     }, 0);
   }, [monthDays, activityMap]);
 
-  // Next streak milestone calculation for encouragement
   const nextMilestone = useMemo(() => {
     const target = MILESTONES.find((m) => m > currentStreak) ?? currentStreak + 30;
     const prevMilestone = [...MILESTONES].reverse().find((m) => m <= currentStreak) ?? 0;
@@ -141,89 +139,93 @@ export function StreakCalendar({ userProfile, sessions, onQuickStart }: StreakCa
 
   const getEncouragementLine = () => {
     if (currentStreak === 0) {
-      return 'Complete a quick session today to start a new study streak.';
+      return 'Complete a quick session today to start a study streak.';
     }
     if (!isTodayActive) {
       return `Log a session today to extend your ${currentStreak}-day streak.`;
     }
     if (nextMilestone.remaining === 1) {
-      return `1 more day to hit your ${nextMilestone.target}-day consistency milestone.`;
+      return `1 more day to hit your ${nextMilestone.target}-day milestone.`;
     }
-    return `${nextMilestone.remaining} days to your ${nextMilestone.target}-day milestone. Great rhythm.`;
+    return `${nextMilestone.remaining} days to your ${nextMilestone.target}-day milestone.`;
   };
 
   return (
     <section
       aria-label="Streak Calendar"
-      className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between gap-4"
+      className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 flex flex-col justify-between gap-4 flex-1 min-w-0"
     >
       {/* Header & Streak Metric */}
       <div className="space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight">
+            <h2 className="font-display text-lg font-bold text-slate-950 dark:text-white tracking-tight">
               Streak Calendar
             </h2>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
               <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400">
                 <Flame className="w-3.5 h-3.5 shrink-0" />
-                {currentStreak} {currentStreak === 1 ? 'day' : 'days'} active streak
+                {currentStreak} {currentStreak === 1 ? 'day' : 'days'}
               </span>
               <span aria-hidden="true">·</span>
               <span>
-                {activeDaysInMonth} active {activeDaysInMonth === 1 ? 'day' : 'days'} in {format(viewMonth, 'MMM')}
+                {activeDaysInMonth} active in {format(viewMonth, 'MMM')}
               </span>
             </div>
           </div>
 
           {/* Month Navigation Controls */}
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-0.5 shrink-0">
             {!isViewingCurrentMonth && (
               <button
                 type="button"
                 onClick={handleJumpToday}
-                className="px-2 py-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                className="px-2 py-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
               >
                 Today
               </button>
             )}
-            <button
+            <motion.button
               type="button"
+              whileTap={TACTILE_TAP}
               onClick={handlePrevMonth}
               aria-label="Previous month"
               className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 min-w-[84px] text-center tabular-nums">
+            </motion.button>
+            <span className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-200 min-w-[78px] text-center tabular-nums">
               {format(viewMonth, 'MMM yyyy')}
             </span>
-            <button
+            <motion.button
               type="button"
+              whileTap={TACTILE_TAP}
               onClick={handleNextMonth}
               disabled={isViewingCurrentMonth}
               aria-label="Next month"
               className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-35 disabled:pointer-events-none"
             >
               <ChevronRight className="w-4 h-4" />
-            </button>
+            </motion.button>
           </div>
         </div>
 
-        {/* Milestone Consistency Bar */}
+        {/* Compositor-only Milestone Bar */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-xs tabular-nums">
             <span className="text-slate-600 dark:text-slate-400 truncate pr-2">
               {getEncouragementLine()}
             </span>
-            <span className="font-semibold text-slate-700 dark:text-slate-300 shrink-0">
+            <span className="font-mono font-semibold text-slate-700 dark:text-slate-300 shrink-0">
               {currentStreak}/{nextMilestone.target}d
             </span>
           </div>
           <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-amber-500 dark:bg-amber-400 rounded-full transition-all duration-500"
-              style={{ width: `${nextMilestone.pct}%` }}
+            <motion.div
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: Math.max(0.02, nextMilestone.pct / 100) }}
+              transition={{ duration: 0.55, ease: EASE_OUT_EXPO }}
+              className="h-full w-full bg-amber-500 dark:bg-amber-400 rounded-full origin-left"
             />
           </div>
         </div>
@@ -235,7 +237,7 @@ export function StreakCalendar({ userProfile, sessions, onQuickStart }: StreakCa
           {WEEKDAYS.map((dayName) => (
             <div
               key={dayName}
-              className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 select-none"
+              className="font-mono text-[10px] font-medium text-slate-400 dark:text-slate-500 select-none"
             >
               {dayName.slice(0, 2)}
             </div>
@@ -268,15 +270,15 @@ export function StreakCalendar({ userProfile, sessions, onQuickStart }: StreakCa
                   : 'No session recorded';
 
             return (
-              <button
+              <motion.button
                 key={key}
                 type="button"
+                whileTap={TACTILE_TAP}
                 onClick={() => setSelectedDateKey(key)}
                 aria-label={`${format(day, 'MMMM d, yyyy')} — ${statusLabel}`}
                 aria-pressed={isSelected}
                 className={cn(
-                  'aspect-square rounded-xl flex flex-col items-center justify-center text-xs font-semibold tabular-nums transition-colors relative cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600',
-                  // Active state fill hierarchy
+                  'aspect-square rounded-lg flex flex-col items-center justify-center font-mono text-xs font-semibold tabular-nums transition-colors relative cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600',
                   inStreak && isHighActivity
                     ? 'bg-amber-500 text-white dark:bg-amber-500 dark:text-slate-950'
                     : inStreak
@@ -284,12 +286,10 @@ export function StreakCalendar({ userProfile, sessions, onQuickStart }: StreakCa
                       : hasSessions
                         ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-200 border border-emerald-300/70 dark:border-emerald-500/35'
                         : dayIsFuture
-                          ? 'text-slate-400/70 dark:text-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                          ? 'text-slate-400/60 dark:text-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800/40'
                           : 'bg-slate-50 text-slate-600 dark:bg-slate-800/50 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800',
-                  // Today ring
                   dayIsToday && !isSelected && 'ring-2 ring-blue-600 dark:ring-blue-400 ring-offset-1 ring-offset-white dark:ring-offset-slate-900',
-                  // Selected highlight
-                  isSelected && 'ring-2 ring-slate-900 dark:ring-white ring-offset-1 ring-offset-white dark:ring-offset-slate-900'
+                  isSelected && 'ring-2 ring-slate-950 dark:ring-white ring-offset-1 ring-offset-white dark:ring-offset-slate-900'
                 )}
               >
                 <span>{format(day, 'd')}</span>
@@ -306,7 +306,7 @@ export function StreakCalendar({ userProfile, sessions, onQuickStart }: StreakCa
                     )}
                   />
                 )}
-              </button>
+              </motion.button>
             );
           })}
         </div>

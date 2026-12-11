@@ -1,24 +1,19 @@
 import React, { useMemo, useState } from 'react';
-import { 
-  Compass, 
-  MapPin, 
-  CheckCircle2, 
-  AlertTriangle, 
-  ArrowRight, 
-  Sparkles, 
-  BookOpen, 
-  Target, 
-  TrendingUp, 
-  Zap, 
+import {
+  Compass,
+  CheckCircle2,
+  ArrowRight,
+  Target,
+  Zap,
   ChevronRight,
-  Flame,
-  Award,
   BarChart3,
-  Lightbulb
+  Lightbulb,
 } from 'lucide-react';
 import { Question, QuestionProgress, QuizSession, UserProfile } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
 import { format, subDays, isSameDay } from 'date-fns';
+import { cn } from '../lib/utils';
+import { SPRING_TAB, EASE_OUT_EXPO, TACTILE_TAP } from '../lib/motion';
 
 interface StudyRoadmapProps {
   pool: Question[];
@@ -34,11 +29,13 @@ interface CategoryMastery {
   total: number;
   attempted: number;
   mastered: number;
-  accuracy: number; // 0 - 100
-  masteryPercentage: number; // 0 - 100
+  accuracy: number;
+  masteryPercentage: number;
   status: 'critical' | 'moderate' | 'mastered' | 'unstarted';
   recommendation: string;
 }
+
+type RoadmapTab = 'journey' | 'topics' | 'activity';
 
 export function StudyRoadmap({
   pool,
@@ -49,9 +46,8 @@ export function StudyRoadmap({
   onOpenStudyHub,
 }: StudyRoadmapProps) {
   const [selectedCategoryDetails, setSelectedCategoryDetails] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'journey' | 'topics' | 'activity'>('journey');
+  const [activeTab, setActiveTab] = useState<RoadmapTab>('journey');
 
-  // Default core categories if none in pool yet
   const defaultCategories = [
     'Numerical Reasoning',
     'Verbal Reasoning',
@@ -61,11 +57,9 @@ export function StudyRoadmap({
     'Abstract Reasoning',
   ];
 
-  // 1. Calculate Category Mastery Breakdown
   const categoryStats = useMemo(() => {
     const statsMap: Record<string, { total: number; attempted: number; mastered: number; totalCorrect: number; totalAttempts: number }> = {};
 
-    // Initialize with pool categories or defaults
     const poolCategories = Array.from(new Set(pool.map(q => q.category).filter(Boolean)));
     const allCategories = poolCategories.length > 0 ? poolCategories : defaultCategories;
 
@@ -85,7 +79,7 @@ export function StudyRoadmap({
         if (p.correctCount > 0 || p.incorrectCount > 0) {
           statsMap[cat].attempted += 1;
           statsMap[cat].totalCorrect += p.correctCount;
-          statsMap[cat].totalAttempts += (p.correctCount + p.incorrectCount);
+          statsMap[cat].totalAttempts += p.correctCount + p.incorrectCount;
         }
         if (p.mastered) {
           statsMap[cat].mastered += 1;
@@ -105,16 +99,16 @@ export function StudyRoadmap({
 
       if (attempted === 0) {
         status = 'unstarted';
-        recommendation = 'New topic! Complete 5-10 questions to establish baseline mastery.';
+        recommendation = 'Complete 5–10 questions to establish baseline mastery.';
       } else if (masteryPercentage >= 75) {
         status = 'mastered';
-        recommendation = 'High mastery level. Periodic review recommended to stay sharp.';
+        recommendation = 'High mastery level. Periodic review keeps recall sharp.';
       } else if (masteryPercentage >= 40 || accuracy >= 60) {
         status = 'moderate';
-        recommendation = 'Good progress! Target incorrect items to convert to full mastery.';
+        recommendation = 'Solid momentum. Target missed items to reach full mastery.';
       } else {
         status = 'critical';
-        recommendation = 'Priority focus area! Focus on step-by-step explanations and fundamentals.';
+        recommendation = 'Priority focus area. Drill fundamentals and review explanations.';
       }
 
       return {
@@ -129,30 +123,25 @@ export function StudyRoadmap({
       };
     });
 
-    // Sort priority: critical first, then unstarted, then moderate, then mastered
     const priorityOrder = { critical: 0, unstarted: 1, moderate: 2, mastered: 3 };
     return result.sort((a, b) => priorityOrder[a.status] - priorityOrder[b.status] || a.masteryPercentage - b.masteryPercentage);
   }, [pool, progress]);
 
-  // Priority topic to review next
   const nextPriorityTopic = categoryStats[0] || null;
 
-  // 2. Daily Progress Visualization (Past 7 days)
   const last7Days = useMemo(() => {
     const today = new Date();
     const days = [];
-    
+
     for (let i = 6; i >= 0; i--) {
       const date = subDays(today, i);
-      
-      // Calculate questions answered on this date
       const daySessions = sessions.filter(s => {
         const sessionDate = new Date(s.createdAt);
         return isSameDay(sessionDate, date);
       });
 
       const questionsCount = daySessions.reduce((acc, s) => acc + s.totalQuestions, 0);
-      const avgScore = daySessions.length > 0 
+      const avgScore = daySessions.length > 0
         ? Math.round(daySessions.reduce((acc, s) => acc + s.score, 0) / daySessions.length)
         : 0;
 
@@ -173,7 +162,6 @@ export function StudyRoadmap({
   const weeklyQuestionsTotal = last7Days.reduce((acc, d) => acc + d.questionsCount, 0);
   const dailyGoal = userProfile?.dailyGoal || 20;
 
-  // Overall Roadmap Stage
   const overallMastery = useMemo(() => {
     const totalQ = pool.length;
     if (totalQ === 0) return 0;
@@ -182,319 +170,352 @@ export function StudyRoadmap({
   }, [pool, progress]);
 
   const roadmapStages = [
-    { level: 1, title: 'Foundations', req: '0 - 25% Mastery', unlocked: true, current: overallMastery < 25 },
-    { level: 2, title: 'Weakness Remediation', req: '25% - 50% Mastery', unlocked: overallMastery >= 25, current: overallMastery >= 25 && overallMastery < 50 },
-    { level: 3, title: 'Speed & Precision', req: '50% - 75% Mastery', unlocked: overallMastery >= 50, current: overallMastery >= 50 && overallMastery < 75 },
-    { level: 4, title: 'Assessment Mastery', req: '75%+ Mastery', unlocked: overallMastery >= 75, current: overallMastery >= 75 },
+    { level: 1, title: 'Foundations', req: '0–25% mastery', unlocked: true, current: overallMastery < 25 },
+    { level: 2, title: 'Remediation', req: '25–50% mastery', unlocked: overallMastery >= 25, current: overallMastery >= 25 && overallMastery < 50 },
+    { level: 3, title: 'Speed & Precision', req: '50–75% mastery', unlocked: overallMastery >= 50, current: overallMastery >= 50 && overallMastery < 75 },
+    { level: 4, title: 'Assessment Ready', req: '75%+ mastery', unlocked: overallMastery >= 75, current: overallMastery >= 75 },
+  ];
+
+  const tabs: Array<{ id: RoadmapTab; label: string; icon: React.ReactNode }> = [
+    { id: 'journey', label: 'Path & Focus', icon: <Compass className="w-3.5 h-3.5" /> },
+    { id: 'topics', label: `Topics (${categoryStats.length})`, icon: <Target className="w-3.5 h-3.5" /> },
+    { id: 'activity', label: '7-Day Volume', icon: <BarChart3 className="w-3.5 h-3.5" /> },
   ];
 
   return (
-    <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-5">
-      {/* Header with Navigation Tabs */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-        <div className="flex items-center space-x-3">
-          <div className="p-2.5 bg-gradient-to-br from-indigo-500 to-blue-600 text-white rounded-xl shadow-xs">
-            <Compass className="w-5 h-5 animate-pulse" />
+    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 flex flex-col justify-between space-y-5 flex-1 min-w-0">
+      {/* Header with Spring Segmented Control */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200/80 dark:border-slate-800">
+        <div className="min-w-0">
+          <div className="flex items-baseline gap-2.5">
+            <h2 className="font-display text-xl font-bold text-slate-950 dark:text-white tracking-tight">
+              Study Roadmap
+            </h2>
+            <span className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
+              {overallMastery}% mastery
+            </span>
           </div>
-          <div>
-            <div className="flex items-center space-x-2">
-              <h2 className="text-xl font-bold text-slate-900 dark:text-white">Study Roadmap</h2>
-              <span className="px-2 py-0.5 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 text-[10px] font-bold rounded-md uppercase tracking-wider border border-indigo-200 dark:border-indigo-800">
-                AI Path
-              </span>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Adaptive mastery journey & targeted weaknesses
-            </p>
-          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Adaptive progression & priority focus areas
+          </p>
         </div>
 
-        {/* View Switcher Tabs */}
-        <div className="flex items-center bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl">
-          <button
-            onClick={() => setActiveTab('journey')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${
-              activeTab === 'journey'
-                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <Compass className="w-3.5 h-3.5" />
-            <span>Path & Focus</span>
-          </button>
-          <button
-            onClick={() => setActiveTab('topics')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${
-              activeTab === 'topics'
-                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <Target className="w-3.5 h-3.5" />
-            <span>Topics ({categoryStats.length})</span>
-          </button>
-          <button
-            onClick={() => setActiveTab('activity')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${
-              activeTab === 'activity'
-                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <BarChart3 className="w-3.5 h-3.5" />
-            <span>7-Day Volume</span>
-          </button>
+        {/* Spring-animated Tab Control */}
+        <div
+          className="inline-flex items-center bg-slate-100/90 dark:bg-slate-800/80 p-1 rounded-xl self-start sm:self-auto overflow-x-auto max-w-full"
+          role="tablist"
+          aria-label="Study roadmap views"
+        >
+          {tabs.map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setActiveTab(tab.id)}
+                className={cn(
+                  'relative px-3 py-1.5 min-h-[36px] sm:min-h-[32px] rounded-lg text-xs font-semibold transition-colors flex items-center space-x-1.5 whitespace-nowrap cursor-pointer',
+                  isActive
+                    ? 'text-slate-950 dark:text-white'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                )}
+              >
+                {isActive && (
+                  <motion.span
+                    layoutId="roadmap-active-tab"
+                    transition={SPRING_TAB}
+                    className="absolute inset-0 bg-white dark:bg-slate-700 rounded-lg shadow-2xs"
+                  />
+                )}
+                <span className="relative z-10 flex items-center space-x-1.5">
+                  {tab.icon}
+                  <span>{tab.label}</span>
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* TAB 1: Journey & Recommended Step */}
-      {activeTab === 'journey' && (
-        <div className="space-y-4 animate-in fade-in duration-300">
-          {/* Milestone Path Progression */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5 text-indigo-500" />
-                Prep Journey Milestones
-              </span>
-              <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                {overallMastery}% Overall Mastery
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              {roadmapStages.map((stage) => (
-                <div
-                  key={stage.level}
-                  className={`p-3 rounded-xl border transition-all relative overflow-hidden ${
-                    stage.current
-                      ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40 shadow-xs ring-1 ring-indigo-400/40'
-                      : stage.unlocked
-                      ? 'border-emerald-200 dark:border-emerald-900/40 bg-emerald-50/30 dark:bg-emerald-950/20'
-                      : 'border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 opacity-60'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider ${
+      {/* Tab Body with Crisp Opacity + Y Transition */}
+      <div className="flex-1 flex flex-col justify-between min-w-0">
+        <AnimatePresence mode="wait">
+          {activeTab === 'journey' && (
+            <motion.div
+              key="journey"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0, transition: { duration: 0.18, ease: EASE_OUT_EXPO } }}
+              exit={{ opacity: 0, y: -4, transition: { duration: 0.12 } }}
+              className="space-y-5 flex-1 flex flex-col justify-between"
+            >
+              {/* Architectural 4-Stage Milestone Strip */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 border border-slate-200/80 dark:border-slate-800 rounded-xl overflow-hidden divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80 dark:divide-slate-800">
+                {roadmapStages.map((stage) => (
+                  <div
+                    key={stage.level}
+                    className={cn(
+                      'p-3.5 transition-colors relative',
                       stage.current
-                        ? 'bg-indigo-600 text-white'
+                        ? 'bg-blue-50/60 dark:bg-blue-950/30'
                         : stage.unlocked
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-slate-200 dark:bg-slate-800 text-slate-500'
-                    }`}>
-                      Lvl {stage.level}
-                    </span>
-                    {stage.unlocked ? (
-                      <CheckCircle2 className={`w-3.5 h-3.5 ${stage.current ? 'text-indigo-600 dark:text-indigo-400' : 'text-emerald-500'}`} />
-                    ) : (
-                      <div className="w-1.5 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700" />
+                          ? 'bg-white dark:bg-slate-900'
+                          : 'bg-slate-50/70 dark:bg-slate-900/50 opacity-60'
                     )}
+                  >
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className={cn(
+                        'font-mono text-[11px] font-semibold tabular-nums',
+                        stage.current
+                          ? 'text-blue-600 dark:text-blue-400'
+                          : stage.unlocked
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-slate-400 dark:text-slate-500'
+                      )}>
+                        0{stage.level}.
+                      </span>
+                      {stage.unlocked ? (
+                        <CheckCircle2 className={cn('w-3.5 h-3.5', stage.current ? 'text-blue-600 dark:text-blue-400' : 'text-emerald-500')} />
+                      ) : (
+                        <span className="text-[10px] font-mono text-slate-400 dark:text-slate-600">Locked</span>
+                      )}
+                    </div>
+                    <h3 className="font-semibold text-slate-900 dark:text-white text-xs sm:text-sm truncate">
+                      {stage.title}
+                    </h3>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate tabular-nums">
+                      {stage.req}
+                    </p>
                   </div>
-                  <h3 className="font-bold text-slate-900 dark:text-white text-xs truncate">{stage.title}</h3>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{stage.req}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Top Priority Recommendation Card */}
-          {nextPriorityTopic && (
-            <div className="bg-gradient-to-r from-indigo-900 to-slate-900 text-white rounded-2xl p-4 sm:p-5 shadow-sm relative overflow-hidden border border-indigo-700/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1.5 relative z-10 flex-1">
-                <div className="flex items-center space-x-2">
-                  <span className="p-1 bg-amber-500/20 text-amber-300 rounded border border-amber-500/30">
-                    <Sparkles className="w-3.5 h-3.5" />
-                  </span>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">Recommended Next Step</span>
-                </div>
-
-                <div>
-                  <h3 className="text-lg font-bold text-white leading-tight">{nextPriorityTopic.category}</h3>
-                  <p className="text-indigo-200 text-xs mt-0.5 line-clamp-2 max-w-xl">
-                    {nextPriorityTopic.recommendation}
-                  </p>
-                </div>
-
-                <div className="flex items-center space-x-3 text-[11px] font-medium text-indigo-300 pt-1">
-                  <span>Pool: {nextPriorityTopic.total} Qs</span>
-                  <span>•</span>
-                  <span>Mastered: {nextPriorityTopic.mastered}/{nextPriorityTopic.total}</span>
-                  <span>•</span>
-                  <span>Accuracy: {nextPriorityTopic.accuracy}%</span>
-                </div>
+                ))}
               </div>
 
-              {onPracticeCategory && (
-                <button
-                  onClick={() => onPracticeCategory(nextPriorityTopic.category)}
-                  className="flex items-center justify-center space-x-2 px-5 py-2.5 bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-xs rounded-xl transition-colors shadow-sm shrink-0 self-start sm:self-center"
-                >
-                  <Zap className="w-4 h-4 fill-current" />
-                  <span>Practice {nextPriorityTopic.category}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 2: Topics Breakdown */}
-      {activeTab === 'topics' && (
-        <div className="space-y-3 animate-in fade-in duration-300">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>Ordered by review priority (weakest domains first)</span>
-            {onOpenStudyHub && (
-              <button onClick={onOpenStudyHub} className="text-indigo-600 dark:text-indigo-400 hover:underline font-semibold">
-                Open Study Guides →
-              </button>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[380px] overflow-y-auto pr-1 overscroll-contain-y gpu-scroll" data-lenis-prevent>
-            {categoryStats.map((item) => {
-              const isSelected = selectedCategoryDetails === item.category;
-
-              return (
-                <div
-                  key={item.category}
-                  className={`p-3.5 rounded-xl border transition-all ${
-                    item.status === 'critical'
-                      ? 'border-amber-200 dark:border-amber-900/50 bg-amber-50/30 dark:bg-amber-950/10'
-                      : item.status === 'mastered'
-                      ? 'border-emerald-200 dark:border-emerald-900/40 bg-emerald-50/20 dark:bg-emerald-950/10'
-                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2 mb-2">
-                    <div>
-                      <div className="flex items-center space-x-2">
-                        <h4 className="font-bold text-slate-900 dark:text-white text-sm">{item.category}</h4>
-                        {item.status === 'critical' && (
-                          <span className="px-1.5 py-0.5 bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300 text-[9px] font-bold rounded uppercase">
-                            Focus
-                          </span>
-                        )}
-                        {item.status === 'mastered' && (
-                          <span className="px-1.5 py-0.5 bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300 text-[9px] font-bold rounded uppercase">
-                            Mastered
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1">{item.recommendation}</p>
+              {/* Priority Focus Spotlight */}
+              {nextPriorityTopic && (
+                <div className="bg-slate-950 dark:bg-slate-800/80 text-white rounded-xl p-5 border border-slate-800 dark:border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1.5 min-w-0 flex-1">
+                    <div className="font-mono text-[11px] font-medium text-blue-400">
+                      Recommended next drill
                     </div>
-
-                    <span className={`text-base font-bold ${
-                      item.status === 'mastered' 
-                        ? 'text-emerald-600 dark:text-emerald-400' 
-                        : item.status === 'critical'
-                        ? 'text-amber-600 dark:text-amber-400'
-                        : 'text-indigo-600 dark:text-indigo-400'
-                    }`}>
-                      {item.masteryPercentage}%
-                    </span>
-                  </div>
-
-                  <div className="space-y-1 my-2">
-                    <div className="h-2 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full transition-all duration-500 ${
-                          item.status === 'mastered'
-                            ? 'bg-emerald-500'
-                            : item.status === 'critical'
-                            ? 'bg-amber-500'
-                            : 'bg-indigo-500'
-                        }`}
-                        style={{ width: `${item.masteryPercentage}%` }}
-                      />
-                    </div>
-                    <div className="flex justify-between text-[10px] text-slate-500 dark:text-slate-400">
-                      <span>{item.mastered} of {item.total} mastered</span>
-                      <span>Accuracy: {item.accuracy}%</span>
+                    <h3 className="font-display text-lg sm:text-xl font-bold text-white leading-tight truncate">
+                      {nextPriorityTopic.category}
+                    </h3>
+                    <p className="text-slate-300 text-xs sm:text-sm leading-relaxed max-w-xl">
+                      {nextPriorityTopic.recommendation}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-slate-400 pt-1 tabular-nums">
+                      <span>{nextPriorityTopic.total} questions</span>
+                      <span>·</span>
+                      <span>{nextPriorityTopic.mastered}/{nextPriorityTopic.total} mastered</span>
+                      <span>·</span>
+                      <span>{nextPriorityTopic.accuracy}% accuracy</span>
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between pt-1.5 border-t border-slate-100 dark:border-slate-800">
-                    <button
-                      onClick={() => setSelectedCategoryDetails(isSelected ? null : item.category)}
-                      className="text-[11px] font-medium text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 flex items-center space-x-1"
+                  {onPracticeCategory && (
+                    <motion.button
+                      type="button"
+                      whileTap={TACTILE_TAP}
+                      onClick={() => onPracticeCategory(nextPriorityTopic.category)}
+                      className="inline-flex items-center justify-center space-x-2 px-4 py-2.5 min-h-[44px] bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs sm:text-sm rounded-xl transition-colors shrink-0 self-stretch sm:self-center cursor-pointer whitespace-nowrap"
                     >
-                      <Lightbulb className="w-3 h-3 text-amber-500" />
-                      <span>{isSelected ? 'Hide' : 'Tips'}</span>
-                    </button>
-
-                    {onPracticeCategory && (
-                      <button
-                        onClick={() => onPracticeCategory(item.category)}
-                        className="px-2.5 py-1 bg-indigo-50 dark:bg-indigo-900/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 text-xs font-bold rounded-lg transition-colors flex items-center space-x-1"
-                      >
-                        <span>Practice</span>
-                        <ChevronRight className="w-3 h-3" />
-                      </button>
-                    )}
-                  </div>
-
-                  {isSelected && (
-                    <div className="mt-2 p-2 bg-slate-50 dark:bg-slate-800/60 rounded-lg text-[11px] text-slate-600 dark:text-slate-300">
-                      <div className="font-semibold text-slate-900 dark:text-white">Pro Tip:</div>
-                      {item.category.includes('Numerical') && <p>Focus on percentage change short-cuts and ratio simplifications before calculations.</p>}
-                      {item.category.includes('Verbal') && <p>Rely strictly on stated passage facts. Never bring outside assumptions.</p>}
-                      {item.category.includes('Logical') && <p>Check movement rules first (rotation, reflection, grid shifting) followed by element changes.</p>}
-                      {item.category.includes('Situational') && <p>Align decisions with ownership, clear communication, and structured problem-solving.</p>}
-                      {!item.category.includes('Numerical') && !item.category.includes('Verbal') && !item.category.includes('Logical') && !item.category.includes('Situational') && <p>Break down questions into core formulas or rules to improve accuracy.</p>}
-                    </div>
+                      <Zap className="w-4 h-4 fill-current shrink-0" />
+                      <span>Practice Now</span>
+                      <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                    </motion.button>
                   )}
                 </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+              )}
+            </motion.div>
+          )}
 
-      {/* TAB 3: 7-Day Activity */}
-      {activeTab === 'activity' && (
-        <div className="space-y-3 animate-in fade-in duration-300">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>Weekly Volume: <strong className="text-slate-900 dark:text-white">{weeklyQuestionsTotal} questions</strong></span>
-            <span>Target: {dailyGoal} Qs/day</span>
-          </div>
+          {activeTab === 'topics' && (
+            <motion.div
+              key="topics"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0, transition: { duration: 0.18, ease: EASE_OUT_EXPO } }}
+              exit={{ opacity: 0, y: -4, transition: { duration: 0.12 } }}
+              className="space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <span>Ordered by priority — weakest domains first</span>
+                {onOpenStudyHub && (
+                  <button
+                    type="button"
+                    onClick={onOpenStudyHub}
+                    className="text-blue-600 dark:text-blue-400 hover:underline font-semibold cursor-pointer"
+                  >
+                    Open Study Guides →
+                  </button>
+                )}
+              </div>
 
-          <div className="grid grid-cols-7 gap-2 pt-1">
-            {last7Days.map((day) => {
-              const heightPercent = Math.min((day.questionsCount / (dailyGoal * 1.5)) * 100, 100);
-              return (
-                <div key={day.dateStr} className="flex flex-col items-center space-y-1.5">
-                  <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                    {day.questionsCount > 0 ? day.questionsCount : '0'}
-                  </div>
+              <div className="divide-y divide-slate-100 dark:divide-slate-800/80 border border-slate-200/80 dark:border-slate-800 rounded-xl max-h-[340px] overflow-y-auto overscroll-contain-y gpu-scroll" data-lenis-prevent>
+                {categoryStats.map((item) => {
+                  const isSelected = selectedCategoryDetails === item.category;
+                  const statusText =
+                    item.status === 'critical'
+                      ? 'Priority focus'
+                      : item.status === 'mastered'
+                        ? 'Mastered'
+                        : item.status === 'moderate'
+                          ? 'In progress'
+                          : 'Unstarted';
 
-                  <div className="w-full h-20 bg-slate-100 dark:bg-slate-800 rounded-lg relative overflow-hidden flex items-end p-1">
-                    <motion.div
-                      initial={{ height: 0 }}
-                      animate={{ height: `${Math.max(heightPercent, day.questionsCount > 0 ? 15 : 6)}%` }}
-                      transition={{ duration: 0.5, ease: 'easeOut' }}
-                      className={`w-full rounded transition-all ${
-                        day.metGoal
-                          ? 'bg-emerald-500'
-                          : day.questionsCount > 0
-                          ? 'bg-indigo-500'
-                          : 'bg-slate-300 dark:bg-slate-700 opacity-40'
-                      }`}
-                    />
-                  </div>
+                  return (
+                    <div key={item.category} className="p-3.5 sm:p-4 bg-white dark:bg-slate-900/60">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                            <h4 className="font-semibold text-slate-900 dark:text-white text-sm truncate">
+                              {item.category}
+                            </h4>
+                            <span className={cn(
+                              'text-[11px] font-medium',
+                              item.status === 'critical'
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : item.status === 'mastered'
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-slate-400 dark:text-slate-500'
+                            )}>
+                              {statusText}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1">
+                            {item.recommendation}
+                          </p>
+                        </div>
 
-                  <div className="text-center">
-                    <div className={`text-[11px] font-bold ${day.isToday ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-400'}`}>
-                      {day.dayName}
+                        <span className="font-mono text-sm font-bold text-slate-900 dark:text-white tabular-nums shrink-0">
+                          {item.masteryPercentage}%
+                        </span>
+                      </div>
+
+                      <div className="mt-2.5 space-y-1.5">
+                        <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                          <motion.div
+                            initial={{ scaleX: 0 }}
+                            animate={{ scaleX: Math.max(0.02, item.masteryPercentage / 100) }}
+                            transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
+                            className={cn(
+                              'h-full w-full origin-left rounded-full',
+                              item.status === 'mastered'
+                                ? 'bg-emerald-500'
+                                : item.status === 'critical'
+                                  ? 'bg-amber-500'
+                                  : 'bg-blue-600'
+                            )}
+                          />
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                          <span>{item.mastered}/{item.total} mastered · {item.accuracy}% accuracy</span>
+                          <div className="flex items-center gap-3 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedCategoryDetails(isSelected ? null : item.category)}
+                              className="inline-flex items-center space-x-1 text-slate-500 hover:text-slate-900 dark:hover:text-white font-medium cursor-pointer"
+                            >
+                              <Lightbulb className="w-3 h-3 text-amber-500" />
+                              <span>{isSelected ? 'Hide tip' : 'Tip'}</span>
+                            </button>
+                            {onPracticeCategory && (
+                              <button
+                                type="button"
+                                onClick={() => onPracticeCategory(item.category)}
+                                className="inline-flex items-center space-x-0.5 text-blue-600 dark:text-blue-400 hover:underline font-semibold cursor-pointer"
+                              >
+                                <span>Practice</span>
+                                <ChevronRight className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <AnimatePresence>
+                        {isSelected && (
+                          <motion.div
+                            initial={{ opacity: 0, y: -4 }}
+                            animate={{ opacity: 1, y: 0, transition: { duration: 0.16, ease: EASE_OUT_EXPO } }}
+                            exit={{ opacity: 0, y: -2, transition: { duration: 0.1 } }}
+                            className="mt-2.5 p-3 bg-slate-50 dark:bg-slate-800/60 rounded-lg text-xs text-slate-600 dark:text-slate-300 leading-relaxed"
+                          >
+                            {item.category.includes('Numerical') && 'Use percentage change shortcuts and simplify ratios before touching the calculator.'}
+                            {item.category.includes('Verbal') && 'Rely strictly on stated passage facts—never bring outside assumptions into True/False/Cannot Say items.'}
+                            {item.category.includes('Logical') && 'Check movement rules first (rotation, reflection, grid shift) before tracking shape or shading changes.'}
+                            {item.category.includes('Situational') && 'Prioritize ownership, transparent stakeholder communication, and structured escalation.'}
+                            {!item.category.includes('Numerical') && !item.category.includes('Verbal') && !item.category.includes('Logical') && !item.category.includes('Situational') && 'Break prompts down into explicit rules or formulas to stabilize accuracy under time pressure.'}
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
                     </div>
-                    <div className="text-[9px] text-slate-400">{day.dateStr}</div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+                  );
+                })}
+              </div>
+            </motion.div>
+          )}
+
+          {activeTab === 'activity' && (
+            <motion.div
+              key="activity"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0, transition: { duration: 0.18, ease: EASE_OUT_EXPO } }}
+              exit={{ opacity: 0, y: -4, transition: { duration: 0.12 } }}
+              className="space-y-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                <span>
+                  7-day volume: <strong className="text-slate-900 dark:text-white">{weeklyQuestionsTotal} questions</strong>
+                </span>
+                <span>Target: {dailyGoal} Qs/day</span>
+              </div>
+
+              <div className="grid grid-cols-7 gap-2 sm:gap-3 pt-1">
+                {last7Days.map((day, i) => {
+                  const scaleRatio = Math.min(Math.max(day.questionsCount / (dailyGoal * 1.5), day.questionsCount > 0 ? 0.14 : 0.06), 1);
+                  return (
+                    <div key={day.dateStr} className="flex flex-col items-center space-y-2 min-w-0">
+                      <div className="font-mono text-[11px] font-semibold text-slate-600 dark:text-slate-400 tabular-nums">
+                        {day.questionsCount}
+                      </div>
+
+                      <div className="w-full h-24 bg-slate-100 dark:bg-slate-800/80 rounded-lg relative overflow-hidden p-1 flex items-end">
+                        <motion.div
+                          initial={{ scaleY: 0 }}
+                          animate={{ scaleY: scaleRatio }}
+                          transition={{ duration: 0.45, ease: EASE_OUT_EXPO, delay: i * 0.03 }}
+                          className={cn(
+                            'w-full h-full rounded-md origin-bottom',
+                            day.metGoal
+                              ? 'bg-emerald-500'
+                              : day.questionsCount > 0
+                                ? 'bg-blue-600 dark:bg-blue-500'
+                                : 'bg-slate-300 dark:bg-slate-700 opacity-40'
+                          )}
+                        />
+                      </div>
+
+                      <div className="text-center">
+                        <div className={cn(
+                          'text-[11px] font-semibold',
+                          day.isToday ? 'text-blue-600 dark:text-blue-400' : 'text-slate-700 dark:text-slate-300'
+                        )}>
+                          {day.dayName}
+                        </div>
+                        <div className="font-mono text-[10px] text-slate-400 dark:text-slate-500 hidden sm:block">
+                          {day.dateStr}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
     </div>
   );
 }

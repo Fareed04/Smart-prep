@@ -13,9 +13,11 @@ import { QuizState, Question, QuestionProgress, UserProfile } from './types';
 import { auth, logOut, db, handleFirestoreError, OperationType, onFirestoreQuotaStateChange, isFirestoreQuotaExceeded, markFirestoreQuotaExceeded, canWriteToFirestore } from './lib/firebase';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { doc, setDoc, getDoc, updateDoc, increment, deleteField } from 'firebase/firestore';
-import { LogOut, LayoutDashboard, BookOpen, Trophy, Battery, BatteryCharging, BatteryFull, BatteryMedium, BatteryLow, BatteryWarning, CheckCircle2, Sparkles, Building2, Menu, X as CloseIcon, ChevronRight } from 'lucide-react';
+import { LogOut, LayoutDashboard, BookOpen, BatteryWarning, Sparkles, Building2, Menu, X as CloseIcon, ChevronRight, Sun, Moon } from 'lucide-react';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import confetti from 'canvas-confetti';
 import { cn } from './lib/utils';
+import { VIEW_VARIANTS, SPRING_TAB, TACTILE_TAP, MODAL_OVERLAY_VARIANTS, MODAL_CONTENT_VARIANTS, EASE_OUT_EXPO } from './lib/motion';
 import Lenis from 'lenis';
 import 'lenis/dist/lenis.css';
 
@@ -878,496 +880,503 @@ export default function App() {
   }, [user, userProfile]);
 
   if (!isAuthReady) {
-    return <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white">Loading...</div>;
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 font-sans text-sm">
+        <div className="flex items-center space-x-2.5">
+          <div className="w-4 h-4 rounded-full border-2 border-slate-300 dark:border-slate-700 border-t-blue-600 animate-spin" />
+          <span>Loading workspace...</span>
+        </div>
+      </div>
+    );
   }
 
+  const navItems: Array<{ id: AppState; label: string; icon: React.ReactNode }> = [
+    { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
+    { id: 'company_intel', label: 'Company Intel', icon: <Building2 className="w-4 h-4" /> },
+    { id: 'study', label: 'Study Guides', icon: <BookOpen className="w-4 h-4" /> },
+  ];
+
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 font-sans text-slate-900 dark:text-slate-100 selection:bg-blue-200 dark:selection:bg-blue-900 transition-colors duration-200">
-      {appState !== 'quiz' && (
-        <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-40 transition-colors duration-200">
-          <div className="max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-            <div 
-              className="flex items-center space-x-2.5 cursor-pointer min-h-[44px] -ml-1 pl-1 pr-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
-              onClick={() => user && setAppState('dashboard')}
-            >
-              <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center shrink-0 shadow-xs">
-                <BookOpen className="w-5 h-5 text-white" />
-              </div>
-              <span className="font-bold text-lg sm:text-xl tracking-tight text-slate-900 dark:text-white">Smart-Prep</span>
-              {!isOnline && (
-                <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300 border border-amber-200 dark:border-amber-800/50 flex items-center shrink-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mr-1.5"></span>
-                  Offline
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-screen flex flex-col bg-[#f8f9fb] dark:bg-slate-950 font-sans text-slate-900 dark:text-slate-100 selection:bg-blue-200 dark:selection:bg-blue-900 transition-colors duration-200 overflow-x-clip">
+        {appState !== 'quiz' && (
+          <header className="bg-white/90 dark:bg-slate-950/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80 sticky top-0 z-40 transition-colors duration-200">
+            <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-4">
+              {/* Zone 1: Brand Lockup */}
+              <button
+                type="button"
+                onClick={() => user && setAppState('dashboard')}
+                className={cn(
+                  "flex items-center space-x-2.5 min-h-[44px] -ml-1.5 pl-1.5 pr-2.5 rounded-xl transition-colors shrink-0",
+                  user ? "cursor-pointer hover:bg-slate-100/80 dark:hover:bg-slate-800/60" : "cursor-default"
+                )}
+              >
+                <div className="w-7 h-7 sm:w-8 sm:h-8 bg-slate-900 dark:bg-white rounded-lg flex items-center justify-center shrink-0">
+                  <BookOpen className="w-4 h-4 text-white dark:text-slate-900" />
+                </div>
+                <span className="font-display font-bold text-lg sm:text-[1.2rem] tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
+                  Smart-Prep
                 </span>
-              )}
-            </div>
-            
-            {/* Desktop Navigation (>= 768px) */}
-            <div className="hidden md:flex items-center space-x-3">
-              {batteryLevel !== null && (
-                <div 
-                  className="flex items-center space-x-1 text-slate-600 dark:text-slate-400 text-sm font-medium bg-slate-100 dark:bg-slate-800 px-2.5 py-1.5 rounded-full"
-                  title={isCharging ? "Charging" : `Battery: ${Math.round(batteryLevel * 100)}%`}
-                >
-                  {isCharging ? (
-                    <BatteryCharging className="w-4 h-4 text-green-500" />
-                  ) : batteryLevel > 0.5 ? (
-                    <BatteryFull className="w-4 h-4" />
-                  ) : batteryLevel > 0.2 ? (
-                    <BatteryMedium className="w-4 h-4" />
-                  ) : (
-                    <BatteryLow className="w-4 h-4 text-red-500" />
-                  )}
-                  <span className="text-xs">{Math.round(batteryLevel * 100)}%</span>
-                </div>
-              )}
-
-              {/* Organization Background Research Button */}
-              <button
-                onClick={() => setAppState('company_intel')}
-                className={cn(
-                  "flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all shadow-2xs cursor-pointer group",
-                  appState === 'company_intel'
-                    ? "bg-emerald-600 text-white border border-emerald-600"
-                    : "bg-emerald-50 hover:bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/60"
-                )}
-                title="Research organization background, culture & assessment style"
-              >
-                <Building2 className={cn("w-3.5 h-3.5 group-hover:scale-110 transition-transform", appState === 'company_intel' ? "text-white" : "text-emerald-600 dark:text-emerald-400")} />
-                <span>Company Intel</span>
-              </button>
-
-              {/* Distraction-Free Zen Quiz Mode Button */}
-              <button
-                onClick={handleStartZenQuiz}
-                className="flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/60 shadow-2xs cursor-pointer group"
-                title="Start a distraction-free Zen Quiz (Alt+Z)"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-indigo-500 group-hover:scale-110 transition-transform" />
-                <span>Zen Quiz</span>
-              </button>
-
-              <button
-                onClick={() => setIsDarkMode(!isDarkMode)}
-                className="p-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors cursor-pointer"
-                title="Toggle Dark Mode"
-              >
-                {isDarkMode ? (
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
-                  </svg>
-                ) : (
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
-                  </svg>
-                )}
-              </button>
-
-              {user && (
-                <>
-                  <button 
-                    onClick={() => setAppState('dashboard')}
-                    className="flex items-center space-x-1.5 text-slate-600 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors font-medium text-sm cursor-pointer"
-                  >
-                    <LayoutDashboard className="w-4 h-4" />
-                    <span>Dashboard</span>
-                  </button>
-                  <div className="w-px h-5 bg-slate-200 dark:bg-slate-700"></div>
-                  <button 
-                    onClick={logOut}
-                    className="flex items-center space-x-1.5 text-slate-600 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400 transition-colors font-medium text-sm cursor-pointer"
-                  >
-                    <LogOut className="w-4 h-4" />
-                    <span>Sign Out</span>
-                  </button>
-                </>
-              )}
-            </div>
-
-            {/* Mobile Header Controls (< 768px) */}
-            <div className="flex md:hidden items-center space-x-1.5">
-              {batteryLevel !== null && (
-                <div 
-                  className="p-2 text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 rounded-full"
-                  title={isCharging ? "Charging" : `Battery: ${Math.round(batteryLevel * 100)}%`}
-                >
-                  {isCharging ? (
-                    <BatteryCharging className="w-4 h-4 text-green-500" />
-                  ) : batteryLevel > 0.2 ? (
-                    <BatteryMedium className="w-4 h-4" />
-                  ) : (
-                    <BatteryLow className="w-4 h-4 text-red-500" />
-                  )}
-                </div>
-              )}
-
-              <button
-                onClick={() => setIsDarkMode(!isDarkMode)}
-                className="min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors cursor-pointer"
-                title="Toggle Dark Mode"
-                aria-label="Toggle Dark Mode"
-              >
-                {isDarkMode ? (
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
-                  </svg>
-                ) : (
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
-                  </svg>
-                )}
-              </button>
-
-              <button
-                onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
-                title="Open Navigation Menu"
-                aria-label="Open Navigation Menu"
-              >
-                {isMobileMenuOpen ? <CloseIcon className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-              </button>
-            </div>
-          </div>
-
-          {/* Responsive Mobile Navigation Drawer */}
-          {isMobileMenuOpen && (
-            <div className="md:hidden border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-4 py-3 shadow-xl space-y-2 animate-in slide-in-from-top-2 duration-200">
-              {user && (
-                <div className="pb-2 mb-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                    Signed in as <span className="text-slate-900 dark:text-white font-bold">{user.displayName || user.email?.split('@')[0]}</span>
+                {!isOnline && (
+                  <span className="text-xs font-medium text-amber-700 dark:text-amber-400 pl-2 border-l border-slate-200 dark:border-slate-800 whitespace-nowrap">
+                    Offline
                   </span>
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium">
-                    {isOnline ? 'Online' : 'Offline'}
-                  </span>
-                </div>
+                )}
+              </button>
+
+              {/* Zone 2: Primary Desktop Navigation */}
+              {user && (
+                <nav className="hidden md:flex items-center space-x-1 h-full" aria-label="Primary">
+                  {navItems.map((item) => {
+                    const isActive = appState === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setAppState(item.id)}
+                        className={cn(
+                          "relative h-full px-3.5 inline-flex items-center space-x-2 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap",
+                          isActive
+                            ? "text-slate-950 dark:text-white"
+                            : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+                        )}
+                      >
+                        <span className={cn(isActive ? "text-blue-600 dark:text-blue-400" : "opacity-75")}>
+                          {item.icon}
+                        </span>
+                        <span>{item.label}</span>
+                        {isActive && (
+                          <motion.span
+                            layoutId="header-nav-underline"
+                            transition={SPRING_TAB}
+                            className="absolute bottom-0 left-2 right-2 h-0.5 bg-blue-600 dark:bg-blue-400 rounded-full"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </nav>
               )}
 
-              <button
-                onClick={() => {
-                  setAppState('dashboard');
-                  setIsMobileMenuOpen(false);
-                }}
-                className={cn(
-                  "w-full flex items-center justify-between p-3 rounded-xl text-sm font-semibold transition-colors min-h-[44px]",
-                  appState === 'dashboard'
-                    ? "bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400"
-                    : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+              {/* Zone 3: Desktop Utility Actions */}
+              <div className="hidden md:flex items-center space-x-2 shrink-0">
+                {user && (
+                  <motion.button
+                    type="button"
+                    whileTap={TACTILE_TAP}
+                    onClick={handleStartZenQuiz}
+                    className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/90 dark:border-slate-700/80 transition-colors cursor-pointer whitespace-nowrap"
+                    title="Start a distraction-free Zen Quiz (Alt+Z)"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                    <span>Zen Quiz</span>
+                  </motion.button>
                 )}
-              >
-                <div className="flex items-center space-x-3">
-                  <LayoutDashboard className="w-5 h-5" />
-                  <span>Dashboard</span>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-400" />
-              </button>
 
-              <button
-                onClick={() => {
-                  setAppState('company_intel');
-                  setIsMobileMenuOpen(false);
-                }}
-                className={cn(
-                  "w-full flex items-center justify-between p-3 rounded-xl text-sm font-semibold transition-colors min-h-[44px]",
-                  appState === 'company_intel'
-                    ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
-                    : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                <button
+                  type="button"
+                  onClick={() => setIsDarkMode(!isDarkMode)}
+                  className="p-2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer tactile-press"
+                  title="Toggle Dark Mode"
+                  aria-label="Toggle Dark Mode"
+                >
+                  {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                </button>
+
+                {user && (
+                  <>
+                    <div className="w-px h-4 bg-slate-200 dark:bg-slate-800 mx-1" />
+                    <button
+                      type="button"
+                      onClick={logOut}
+                      className="inline-flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50/70 dark:hover:bg-red-950/30 transition-colors font-medium text-sm cursor-pointer whitespace-nowrap tactile-press"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      <span>Sign Out</span>
+                    </button>
+                  </>
                 )}
-              >
-                <div className="flex items-center space-x-3">
-                  <Building2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-                  <span>Company Intel</span>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-400" />
-              </button>
+              </div>
 
-              <button
-                onClick={() => {
-                  handleStartZenQuiz();
-                  setIsMobileMenuOpen(false);
-                }}
-                className="w-full flex items-center justify-between p-3 rounded-xl text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors min-h-[44px]"
-              >
-                <div className="flex items-center space-x-3">
-                  <Sparkles className="w-5 h-5 text-indigo-500" />
-                  <span>Zen Assessment</span>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-400" />
-              </button>
+              {/* Mobile Header Controls (< 768px) */}
+              <div className="flex md:hidden items-center space-x-1">
+                <button
+                  type="button"
+                  onClick={() => setIsDarkMode(!isDarkMode)}
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer tactile-press"
+                  title="Toggle Dark Mode"
+                  aria-label="Toggle Dark Mode"
+                >
+                  {isDarkMode ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+                </button>
 
-              <button
-                onClick={() => {
-                  setAppState('study');
-                  setIsMobileMenuOpen(false);
-                }}
-                className={cn(
-                  "w-full flex items-center justify-between p-3 rounded-xl text-sm font-semibold transition-colors min-h-[44px]",
-                  appState === 'study'
-                    ? "bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400"
-                    : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-                )}
-              >
-                <div className="flex items-center space-x-3">
-                  <BookOpen className="w-5 h-5 text-blue-500" />
-                  <span>Study Guides & Formulas</span>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-400" />
-              </button>
-
-              {user && (
-                <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+                {user && (
                   <button
-                    onClick={() => {
-                      logOut();
-                      setIsMobileMenuOpen(false);
-                    }}
-                    className="w-full flex items-center space-x-3 p-3 rounded-xl text-sm font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors min-h-[44px]"
+                    type="button"
+                    onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+                    className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer tactile-press"
+                    title="Open Navigation Menu"
+                    aria-label="Open Navigation Menu"
+                    aria-expanded={isMobileMenuOpen}
                   >
-                    <LogOut className="w-5 h-5" />
-                    <span>Sign Out</span>
+                    {isMobileMenuOpen ? <CloseIcon className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
                   </button>
-                </div>
+                )}
+              </div>
+            </div>
+
+            {/* Responsive Mobile Navigation Drawer */}
+            <AnimatePresence>
+              {isMobileMenuOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0, transition: { duration: 0.18, ease: EASE_OUT_EXPO } }}
+                  exit={{ opacity: 0, y: -4, transition: { duration: 0.12 } }}
+                  className="md:hidden border-t border-slate-200/80 dark:border-slate-800 bg-white/98 dark:bg-slate-950/98 backdrop-blur-md px-4 py-3 shadow-lg"
+                >
+                  {user && (
+                    <div className="pb-2.5 mb-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
+                      <span className="text-slate-500 dark:text-slate-400 truncate">
+                        Signed in as <span className="text-slate-900 dark:text-white font-semibold">{user.displayName || user.email?.split('@')[0]}</span>
+                      </span>
+                      {!isOnline && (
+                        <span className="text-amber-700 dark:text-amber-400 font-medium shrink-0">Offline</span>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="space-y-1">
+                    {navItems.map((item) => {
+                      const isActive = appState === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            setAppState(item.id);
+                            setIsMobileMenuOpen(false);
+                          }}
+                          className={cn(
+                            "w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors min-h-[44px]",
+                            isActive
+                              ? "bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300"
+                              : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900"
+                          )}
+                        >
+                          <div className="flex items-center space-x-3">
+                            {item.icon}
+                            <span>{item.label}</span>
+                          </div>
+                          <ChevronRight className="w-4 h-4 text-slate-400" />
+                        </button>
+                      );
+                    })}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleStartZenQuiz();
+                        setIsMobileMenuOpen(false);
+                      }}
+                      className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors min-h-[44px]"
+                    >
+                      <div className="flex items-center space-x-3">
+                        <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                        <span>Zen Assessment</span>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400" />
+                    </button>
+                  </div>
+
+                  {user && (
+                    <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          logOut();
+                          setIsMobileMenuOpen(false);
+                        }}
+                        className="w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors min-h-[44px]"
+                      >
+                        <LogOut className="w-4 h-4" />
+                        <span>Sign Out</span>
+                      </button>
+                    </div>
+                  )}
+                </motion.div>
               )}
-            </div>
-          )}
-        </header>
-      )}
+            </AnimatePresence>
+          </header>
+        )}
 
-      {appState !== 'quiz' && batteryLevel !== null && batteryLevel < 0.10 && !isCharging && !dismissedBatteryWarning && (
-        <div className="bg-red-50 dark:bg-red-900/30 border-b border-red-200 dark:border-red-800/50 p-4">
-          <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 flex items-start sm:items-center justify-between">
-            <div className="flex items-start sm:items-center space-x-3">
-              <BatteryWarning className="w-5 h-5 text-red-600 dark:text-red-400 mt-0.5 sm:mt-0 flex-shrink-0" />
-              <div className="text-sm text-red-800 dark:text-red-200">
-                <span className="font-semibold block sm:inline mb-1 sm:mb-0 sm:mr-2">Low Battery Warning ({Math.round(batteryLevel * 100)}%)</span>
-                Please connect to a power source or save your progress before starting a long assessment.
-              </div>
-            </div>
-            <button 
-              onClick={() => setDismissedBatteryWarning(true)}
-              className="p-1.5 hover:bg-red-100 dark:hover:bg-red-800/50 rounded-lg text-red-600 dark:text-red-400 transition-colors ml-4 flex-shrink-0"
-              title="Dismiss"
-            >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
-        </div>
-      )}
-
-      <main className={cn("flex-1 flex flex-col", appState !== 'quiz' ? "pt-4 pb-2" : "py-2")}>
-        {appState === 'login' && <LoginScreen />}
-        {appState === 'dashboard' && (
-          <>
-            <Dashboard 
-              onStartNew={() => {
-                if (extractedPool.length > 0) {
-                  setAppState('ready');
-                } else {
-                  setAppState('upload');
-                }
-              }}
-              onQuickStart={handleQuickStart}
-              onStartZen={handleStartZenQuiz}
-              onUpgradePool={handleUpgradePool}
-              onViewReport={handleViewReport}
-              onOpenStudyHub={() => setAppState('study')}
-              onOpenCompanyIntel={(company) => {
-                if (company) setIntelCompany(company);
-                setAppState('company_intel');
-              }}
-              onPracticeCategory={(category) => {
-                setSelectedCategory(category);
-                if (extractedPool.length > 0) {
-                  setAppState('ready');
-                } else {
-                  setAppState('upload');
-                }
-              }}
-              errorMessage={errorMessage}
-              pool={extractedPool}
-              progress={questionProgress}
-              userProfile={userProfile}
-            />
-            {showResumeModal && (
-              <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200">
-                <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-800 animate-in zoom-in-95 duration-200">
-                  <div className="w-12 h-12 bg-blue-100 dark:bg-blue-900/30 rounded-full flex items-center justify-center mb-4">
-                    <BookOpen className="w-6 h-6 text-blue-600 dark:text-blue-400" />
-                  </div>
-                  <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">Resume Previous Quiz?</h3>
-                  <p className="text-slate-600 dark:text-slate-400 mb-6">
-                    We found an unfinished assessment in your progress. Would you like to pick up where you left off?
-                  </p>
-                  <div className="flex space-x-3">
-                    <button
-                      onClick={() => {
-                        setShowResumeModal(false);
-                        setQuizState({
-                          questions: [],
-                          currentIndex: 0,
-                          answers: {},
-                          isFinished: false,
-                          timeRemaining: 60 * 60,
-                          flaggedQuestions: []
-                        });
-                        localStorage.removeItem(STORAGE_KEY_STATE);
-                        localStorage.removeItem(STORAGE_KEY_APP_STATE);
-                      }}
-                      className="flex-1 px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl font-medium transition-colors"
-                    >
-                      Start Fresh
-                    </button>
-                    <button
-                      onClick={() => {
-                        setShowResumeModal(false);
-                        const savedState = localStorage.getItem(STORAGE_KEY_APP_STATE);
-                        setAppState(savedState === 'ready' ? 'ready' : 'quiz');
-                      }}
-                      className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium transition-colors shadow-sm shadow-blue-600/20"
-                    >
-                      Resume Quiz
-                    </button>
-                  </div>
+        {appState !== 'quiz' && batteryLevel !== null && batteryLevel < 0.10 && !isCharging && !dismissedBatteryWarning && (
+          <div className="bg-red-50 dark:bg-red-950/40 border-b border-red-200 dark:border-red-900/60 py-3">
+            <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 flex items-start sm:items-center justify-between gap-3">
+              <div className="flex items-start sm:items-center space-x-3 min-w-0">
+                <BatteryWarning className="w-5 h-5 text-red-600 dark:text-red-400 mt-0.5 sm:mt-0 shrink-0" />
+                <div className="text-sm text-red-800 dark:text-red-200">
+                  <span className="font-semibold block sm:inline mb-0.5 sm:mb-0 sm:mr-2 tabular-nums">
+                    Low Battery ({Math.round(batteryLevel * 100)}%)
+                  </span>
+                  Please connect to power before starting a long timed assessment.
                 </div>
               </div>
-            )}
-          </>
-        )}
-        {appState === 'upload' && (
-          <UploadScreen 
-            files={files} 
-            setFiles={setFiles} 
-            onStartProcessing={handleStartProcessing} 
-            onGenerateMock={handleGenerateMock}
-            customCompanies={userProfile?.customCompanies}
-            onAddCompany={handleAddCompany}
-            errorMessage={errorMessage} 
-            isProcessing={false}
-            processingStatus={processingStatus}
-            progress={progress}
-          />
-        )}
-        {appState === 'processing' && (
-          <ProcessingScreen progress={progress} status={processingStatus} />
-        )}
-        {appState === 'ready' && (
-          <ReadyScreen 
-            pool={extractedPool}
-            onStart={handleStartQuiz} 
-            onAddMore={handleAddMore}
-            onUploadDifferent={handleUploadDifferent} 
-            masteryMode={masteryMode}
-            setMasteryMode={setMasteryMode}
-            selectedCompany={selectedCompany}
-            setSelectedCompany={setSelectedCompany}
-            selectedCategory={selectedCategory}
-            setSelectedCategory={setSelectedCategory}
-            selectedDifficulty={selectedDifficulty}
-            setSelectedDifficulty={setSelectedDifficulty}
-            quizDuration={quizDuration}
-            setQuizDuration={setQuizDuration}
-            isPracticeMode={isPracticeMode}
-            setIsPracticeMode={setIsPracticeMode}
-            isZenMode={isZenMode}
-            setIsZenMode={setIsZenMode}
-          />
-        )}
-        {appState === 'quiz' && (
-          <QuizScreen 
-            state={quizState} 
-            setState={setQuizState} 
-            onFinish={handleFinishQuiz} 
-            onLeave={handleLeaveQuiz}
-            isZenMode={isZenMode}
-            onToggleZenMode={() => setIsZenMode(prev => !prev)}
-          />
-        )}
-        {appState === 'report' && (
-          <ReportScreen 
-            state={quizState} 
-            onRestart={handleRestart} 
-            onDashboard={handleDashboard} 
-            isViewingPastReport={isViewingPastReport}
-            company={selectedCompany}
-          />
-        )}
-        {appState === 'study' && user && (
-          <StudyHub 
-            user={user}
-            pool={extractedPool}
-            onBack={() => setAppState('dashboard')}
-          />
-        )}
-        {appState === 'company_intel' && (
-          <CompanyIntel 
-            initialCompany={intelCompany}
-            customCompanies={userProfile?.customCompanies}
-            pool={extractedPool}
-            onBack={() => setAppState('dashboard')}
-            onPracticeCompany={(company) => {
-              setSelectedCompany(company);
-              if (extractedPool.length > 0) {
-                setAppState('ready');
-              } else {
-                setAppState('upload');
-              }
-            }}
-            onGenerateNewQuestions={(company, isAdaptive) => {
-              handleGenerateMock(company, isAdaptive);
-            }}
-            onAddQuestionsToPool={handleAddCompanyQuestionsToPool}
-          />
-        )}
-      </main>
-
-      {appState !== 'quiz' && appState !== 'login' && (
-        <footer className="mt-auto border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-3 transition-colors duration-200">
-          <div className="max-w-[1600px] mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-              <span className="font-semibold text-slate-700 dark:text-slate-300">Smart-Prep Aptitude Suite</span>
-              <span>·</span>
-              <span className="flex items-center gap-1">
-                <span className={`w-2 h-2 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-                {isOnline ? 'Cloud Synced' : 'Offline Mode'}
-              </span>
-            </div>
-            <div className="flex items-center space-x-5">
-              <button 
-                onClick={() => setAppState('company_intel')} 
-                className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors font-medium text-emerald-700 dark:text-emerald-400"
+              <button
+                type="button"
+                onClick={() => setDismissedBatteryWarning(true)}
+                className="p-1.5 hover:bg-red-100 dark:hover:bg-red-900/50 rounded-lg text-red-600 dark:text-red-400 transition-colors shrink-0 cursor-pointer"
+                title="Dismiss"
+                aria-label="Dismiss battery warning"
               >
-                Company Intel
-              </button>
-              <button 
-                onClick={() => setAppState('study')} 
-                className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors font-medium"
-              >
-                Study Guides
-              </button>
-              <button 
-                onClick={() => setAppState('dashboard')} 
-                className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors font-medium"
-              >
-                Dashboard
-              </button>
-              <button 
-                onClick={() => {
-                  if ((window as any).__lenis) {
-                    (window as any).__lenis.scrollTo(0, { duration: 1.0 });
-                  } else {
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }
-                }} 
-                className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors font-medium text-slate-700 dark:text-slate-300"
-              >
-                Back to Top ↑
+                <CloseIcon className="w-4 h-4" />
               </button>
             </div>
           </div>
-        </footer>
-      )}
-    </div>
+        )}
+
+        <main className={cn("flex-1 flex flex-col min-w-0", appState !== 'quiz' ? "pt-4 sm:pt-6 pb-8" : "py-2")}>
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={appState}
+              variants={VIEW_VARIANTS}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="flex-1 flex flex-col min-w-0"
+            >
+              {appState === 'login' && <LoginScreen />}
+              {appState === 'dashboard' && (
+                <Dashboard
+                  onStartNew={() => {
+                    if (extractedPool.length > 0) {
+                      setAppState('ready');
+                    } else {
+                      setAppState('upload');
+                    }
+                  }}
+                  onQuickStart={handleQuickStart}
+                  onStartZen={handleStartZenQuiz}
+                  onUpgradePool={handleUpgradePool}
+                  onViewReport={handleViewReport}
+                  onOpenStudyHub={() => setAppState('study')}
+                  onOpenCompanyIntel={(company) => {
+                    if (company) setIntelCompany(company);
+                    setAppState('company_intel');
+                  }}
+                  onPracticeCategory={(category) => {
+                    setSelectedCategory(category);
+                    if (extractedPool.length > 0) {
+                      setAppState('ready');
+                    } else {
+                      setAppState('upload');
+                    }
+                  }}
+                  errorMessage={errorMessage}
+                  pool={extractedPool}
+                  progress={questionProgress}
+                  userProfile={userProfile}
+                />
+              )}
+              {appState === 'upload' && (
+                <UploadScreen
+                  files={files}
+                  setFiles={setFiles}
+                  onStartProcessing={handleStartProcessing}
+                  onGenerateMock={handleGenerateMock}
+                  customCompanies={userProfile?.customCompanies}
+                  onAddCompany={handleAddCompany}
+                  errorMessage={errorMessage}
+                  isProcessing={false}
+                  processingStatus={processingStatus}
+                  progress={progress}
+                />
+              )}
+              {appState === 'processing' && (
+                <ProcessingScreen progress={progress} status={processingStatus} />
+              )}
+              {appState === 'ready' && (
+                <ReadyScreen
+                  pool={extractedPool}
+                  onStart={handleStartQuiz}
+                  onAddMore={handleAddMore}
+                  onUploadDifferent={handleUploadDifferent}
+                  masteryMode={masteryMode}
+                  setMasteryMode={setMasteryMode}
+                  selectedCompany={selectedCompany}
+                  setSelectedCompany={setSelectedCompany}
+                  selectedCategory={selectedCategory}
+                  setSelectedCategory={setSelectedCategory}
+                  selectedDifficulty={selectedDifficulty}
+                  setSelectedDifficulty={setSelectedDifficulty}
+                  quizDuration={quizDuration}
+                  setQuizDuration={setQuizDuration}
+                  isPracticeMode={isPracticeMode}
+                  setIsPracticeMode={setIsPracticeMode}
+                  isZenMode={isZenMode}
+                  setIsZenMode={setIsZenMode}
+                />
+              )}
+              {appState === 'quiz' && (
+                <QuizScreen
+                  state={quizState}
+                  setState={setQuizState}
+                  onFinish={handleFinishQuiz}
+                  onLeave={handleLeaveQuiz}
+                  isZenMode={isZenMode}
+                  onToggleZenMode={() => setIsZenMode(prev => !prev)}
+                />
+              )}
+              {appState === 'report' && (
+                <ReportScreen
+                  state={quizState}
+                  onRestart={handleRestart}
+                  onDashboard={handleDashboard}
+                  isViewingPastReport={isViewingPastReport}
+                  company={selectedCompany}
+                />
+              )}
+              {appState === 'study' && user && (
+                <StudyHub
+                  user={user}
+                  pool={extractedPool}
+                  onBack={() => setAppState('dashboard')}
+                />
+              )}
+              {appState === 'company_intel' && (
+                <CompanyIntel
+                  initialCompany={intelCompany}
+                  customCompanies={userProfile?.customCompanies}
+                  pool={extractedPool}
+                  onBack={() => setAppState('dashboard')}
+                  onPracticeCompany={(company) => {
+                    setSelectedCompany(company);
+                    if (extractedPool.length > 0) {
+                      setAppState('ready');
+                    } else {
+                      setAppState('upload');
+                    }
+                  }}
+                  onGenerateNewQuestions={(company, isAdaptive) => {
+                    handleGenerateMock(company, isAdaptive);
+                  }}
+                  onAddQuestionsToPool={handleAddCompanyQuestionsToPool}
+                />
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </main>
+
+        {/* Resume Previous Quiz Modal */}
+        <AnimatePresence>
+          {appState === 'dashboard' && showResumeModal && (
+            <motion.div
+              variants={MODAL_OVERLAY_VARIANTS}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-xs"
+            >
+              <motion.div
+                variants={MODAL_CONTENT_VARIANTS}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-800"
+              >
+                <div className="w-11 h-11 bg-blue-50 dark:bg-blue-950/60 border border-blue-200/70 dark:border-blue-800/60 rounded-xl flex items-center justify-center mb-4">
+                  <BookOpen className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                </div>
+                <h3 className="font-display text-xl font-bold text-slate-900 dark:text-white mb-1.5">Resume previous session?</h3>
+                <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-6">
+                  An unfinished assessment is saved locally. You can continue right where you stopped or start fresh.
+                </p>
+                <div className="flex items-center gap-3">
+                  <motion.button
+                    type="button"
+                    whileTap={TACTILE_TAP}
+                    onClick={() => {
+                      setShowResumeModal(false);
+                      setQuizState({
+                        questions: [],
+                        currentIndex: 0,
+                        answers: {},
+                        isFinished: false,
+                        timeRemaining: 60 * 60,
+                        flaggedQuestions: []
+                      });
+                      localStorage.removeItem(STORAGE_KEY_STATE);
+                      localStorage.removeItem(STORAGE_KEY_APP_STATE);
+                    }}
+                    className="flex-1 px-4 py-2.5 min-h-[44px] bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-sm font-semibold transition-colors cursor-pointer"
+                  >
+                    Start Fresh
+                  </motion.button>
+                  <motion.button
+                    type="button"
+                    whileTap={TACTILE_TAP}
+                    onClick={() => {
+                      setShowResumeModal(false);
+                      const savedState = localStorage.getItem(STORAGE_KEY_APP_STATE);
+                      setAppState(savedState === 'ready' ? 'ready' : 'quiz');
+                    }}
+                    className="flex-1 px-4 py-2.5 min-h-[44px] bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold transition-colors cursor-pointer"
+                  >
+                    Resume Quiz
+                  </motion.button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {appState !== 'quiz' && appState !== 'login' && (
+          <footer className="mt-auto border-t border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-950 py-4 transition-colors duration-200">
+            <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+              <div className="flex items-center gap-2">
+                <span className="font-display font-semibold text-slate-800 dark:text-slate-200">Smart-Prep</span>
+                <span className="text-slate-300 dark:text-slate-700">·</span>
+                <span>Aptitude & Assessment Suite</span>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+                <button
+                  type="button"
+                  onClick={() => setAppState('company_intel')}
+                  className="hover:text-slate-900 dark:hover:text-white transition-colors font-medium cursor-pointer"
+                >
+                  Company Intel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAppState('study')}
+                  className="hover:text-slate-900 dark:hover:text-white transition-colors font-medium cursor-pointer"
+                >
+                  Study Guides
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAppState('dashboard')}
+                  className="hover:text-slate-900 dark:hover:text-white transition-colors font-medium cursor-pointer"
+                >
+                  Dashboard
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if ((window as any).__lenis) {
+                      (window as any).__lenis.scrollTo(0, { duration: 0.9 });
+                    } else {
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }
+                  }}
+                  className="hover:text-slate-900 dark:hover:text-white transition-colors font-medium text-slate-700 dark:text-slate-300 cursor-pointer"
+                >
+                  Top ↑
+                </button>
+              </div>
+            </div>
+          </footer>
+        )}
+      </div>
+    </MotionConfig>
   );
 }

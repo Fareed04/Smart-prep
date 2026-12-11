@@ -4,7 +4,7 @@ import { collection, query, where, orderBy, onSnapshot } from 'firebase/firestor
 import { db, auth, handleFirestoreError, OperationType, isFirestoreQuotaExceeded, FIRESTORE_DATABASE_UPGRADE_URL, FIRESTORE_PRICING_URL } from '../lib/firebase';
 import { getLocalQuizSessions } from './ReportScreen';
 import { QuizSession, Question, QuestionProgress, UserProfile } from '../types';
-import { Play, TrendingUp, Target, AlertCircle, Award, BookOpen, Flame, Zap, Trophy, Star, Sparkles, Database, ExternalLink, X, CheckCircle2, Building2, ArrowRight } from 'lucide-react';
+import { Play, TrendingUp, Target, AlertCircle, Award, Flame, Zap, Trophy, Star, Sparkles, Database, ExternalLink, X, CheckCircle2, Building2, ArrowRight, ArrowUpRight } from 'lucide-react';
 import { format, isToday } from 'date-fns';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { motion } from 'motion/react';
@@ -12,6 +12,7 @@ import { StudyRoadmap } from './StudyRoadmap';
 import { RecentSessionsList } from './RecentSessionsList';
 import { StreakCalendar } from './StreakCalendar';
 import { cn } from '../lib/utils';
+import { EASE_OUT_EXPO, TACTILE_TAP, STAGGER_CONTAINER, STAGGER_ITEM } from '../lib/motion';
 
 interface DashboardProps {
   onStartNew: () => void;
@@ -28,35 +29,15 @@ interface DashboardProps {
   userProfile: UserProfile | null;
 }
 
+const EMPLOYER_PRESETS = ['KPMG', 'PwC', 'Deloitte', 'EY', 'Goldman Sachs', 'McKinsey', 'Google'];
+
 export function Dashboard({ onStartNew, onQuickStart, onStartZen, onUpgradePool, onViewReport, onOpenStudyHub, onOpenCompanyIntel, onPracticeCategory, errorMessage, pool, progress, userProfile }: DashboardProps) {
   const [sessions, setSessions] = useState<QuizSession[]>(() => getLocalQuizSessions());
   const [loading, setLoading] = useState(false);
-  const [isFetchingTips, setIsFetchingTips] = useState(false);
   const [studyTips, setStudyTips] = useState<string | null>(null);
-  const [activityTab, setActivityTab] = useState<'history' | 'badges'>('history');
   const [showQuotaBanner, setShowQuotaBanner] = useState(true);
 
-  const fetchStudyTips = async () => {
-    setIsFetchingTips(true);
-    try {
-      const response = await fetch('/api/study-tips', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userProfile, sessions: sessions.slice(0, 5) }),
-      });
-      const data = await response.json();
-      if (data.tips) {
-        setStudyTips(data.tips);
-      }
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setIsFetchingTips(false);
-    }
-  };
-
   useEffect(() => {
-    // Initial local sessions fallback
     const local = getLocalQuizSessions();
     if (local.length > 0) {
       setSessions(local.map(loc => ({
@@ -73,16 +54,13 @@ export function Dashboard({ onStartNew, onQuickStart, onStartZen, onUpgradePool,
       orderBy('createdAt', 'desc')
     );
 
-    let unsubscribe: () => void;
-    
-    unsubscribe = onSnapshot(q, (snapshot) => {
+    const unsubscribe = onSnapshot(q, (snapshot) => {
       const cloudData = snapshot.docs.map(doc => ({
         id: doc.id,
         ...doc.data(),
         createdAt: doc.data().createdAt?.toDate ? doc.data().createdAt.toDate() : (doc.data().createdAt ? new Date(doc.data().createdAt) : new Date()),
       })) as QuizSession[];
 
-      // Merge cloud data with locally stored sessions (local sessions have prefix 'local_')
       const merged = [...cloudData];
       const localSessions = getLocalQuizSessions();
       for (const loc of localSessions) {
@@ -99,21 +77,21 @@ export function Dashboard({ onStartNew, onQuickStart, onStartZen, onUpgradePool,
       setSessions(merged);
       setLoading(false);
     }, (error) => {
-      console.warn("Unable to sync sessions from cloud; using local offline storage:", error);
+      console.warn('Unable to sync sessions from cloud; using local offline storage:', error);
       try {
         handleFirestoreError(error, OperationType.LIST, 'quizSessions');
-      } catch (e: any) {
+      } catch {
         // Quota or network error handled gracefully
       }
       setLoading(false);
     });
 
     return () => {
-      if (unsubscribe) unsubscribe();
+      unsubscribe();
     };
   }, []);
 
-  const averageScore = sessions.length > 0 
+  const averageScore = sessions.length > 0
     ? Math.round(sessions.reduce((acc, s) => acc + s.score, 0) / sessions.length)
     : 0;
 
@@ -121,27 +99,16 @@ export function Dashboard({ onStartNew, onQuickStart, onStartZen, onUpgradePool,
 
   const totalPoolSize = pool.length;
   const masteredCount = Object.values(progress).filter(p => p.mastered).length;
-  const attemptedCount = Object.keys(progress).length;
   const masteryPercentage = totalPoolSize > 0 ? Math.round((masteredCount / totalPoolSize) * 100) : 0;
 
   const getRank = (level: number) => {
-    if (level >= 76) return "Partner";
-    if (level >= 51) return "Director";
-    if (level >= 36) return "Senior Manager";
-    if (level >= 21) return "Manager";
-    if (level >= 11) return "Senior Associate";
-    if (level >= 6) return "Associate";
-    return "Intern";
-  };
-
-  const getRankColor = (level: number) => {
-    if (level >= 76) return "text-purple-600 dark:text-purple-400";
-    if (level >= 51) return "text-red-600 dark:text-red-400";
-    if (level >= 36) return "text-orange-600 dark:text-orange-400";
-    if (level >= 21) return "text-amber-600 dark:text-amber-400";
-    if (level >= 11) return "text-blue-600 dark:text-blue-400";
-    if (level >= 6) return "text-green-600 dark:text-green-400";
-    return "text-slate-600 dark:text-slate-400";
+    if (level >= 76) return 'Partner';
+    if (level >= 51) return 'Director';
+    if (level >= 36) return 'Senior Manager';
+    if (level >= 21) return 'Manager';
+    if (level >= 11) return 'Senior Associate';
+    if (level >= 6) return 'Associate';
+    return 'Intern';
   };
 
   const xpProgress = userProfile ? (userProfile.xp % 1000) / 10 : 0;
@@ -151,33 +118,9 @@ export function Dashboard({ onStartNew, onQuickStart, onStartZen, onUpgradePool,
       .filter(s => isToday(s.createdAt))
       .reduce((total, session) => total + session.totalQuestions, 0);
   }, [sessions]);
-    
+
   const dailyGoal = userProfile?.dailyGoal || 20;
   const goalProgress = Math.min((questionsAnsweredToday / dailyGoal) * 100, 100);
-
-  const categoryStats = useMemo(() => {
-    const stats: Record<string, { total: number; mastered: number }> = {};
-    pool.forEach(q => {
-      const cat = q.category || 'General';
-      if (!stats[cat]) {
-        stats[cat] = { total: 0, mastered: 0 };
-      }
-      stats[cat].total += 1;
-      if (progress[q.id]?.mastered) {
-        stats[cat].mastered += 1;
-      }
-    });
-
-    return Object.entries(stats).map(([category, data]) => {
-      return {
-        category,
-        mastery: data.total > 0 ? (data.mastered / data.total) * 100 : 0,
-        total: data.total
-      };
-    }).sort((a, b) => a.mastery - b.mastery);
-  }, [pool, progress]);
-
-  const recommendedCategories = categoryStats.filter(c => c.mastery < 100).slice(0, 3);
 
   const chartData = [...sessions]
     .slice(0, 10)
@@ -200,137 +143,146 @@ export function Dashboard({ onStartNew, onQuickStart, onStartZen, onUpgradePool,
   const tenDayStreak = (userProfile?.streak || 0) >= 10;
 
   const badges = [
-    { id: 'first', title: 'First Steps', icon: '🌱', active: sessions.length > 0, desc: 'Complete 1 simulation' },
-    { id: 'streak3', title: 'Consistent', icon: '🔥', active: (userProfile?.streak || 0) >= 3, desc: '3-day streak' },
-    { id: 'streak10', title: 'Unstoppable', icon: '⚡', active: tenDayStreak, desc: '10-day streak' },
-    { id: 'early', title: 'Early Bird Learner', icon: '🌅', active: isEarlyBird, desc: 'Practice before 8 AM' },
-    { id: 'night', title: 'Night Owl', icon: '🌙', active: isNightOwl, desc: 'Practice after 10 PM' },
-    { id: 'numerical', title: 'Numbers Whiz', icon: '🧮', active: isNumericalMaster, desc: 'Master 50% of Numerical' },
-    { id: 'verbal', title: 'Wordsmith', icon: '📖', active: isVerbalMaster, desc: 'Master 50% of Verbal' },
-    { id: 'master5', title: 'Rising Star', icon: '⭐', active: masteredCount >= 5, desc: 'Master 5 questions' },
+    { id: 'first', title: 'First Steps', active: sessions.length > 0, desc: 'Complete 1 simulation' },
+    { id: 'streak3', title: 'Consistent', active: (userProfile?.streak || 0) >= 3, desc: 'Maintain a 3-day streak' },
+    { id: 'streak10', title: 'Unstoppable', active: tenDayStreak, desc: 'Maintain a 10-day streak' },
+    { id: 'early', title: 'Early Bird', active: isEarlyBird, desc: 'Practice before 8:00 AM' },
+    { id: 'night', title: 'Night Owl', active: isNightOwl, desc: 'Practice after 10:00 PM' },
+    { id: 'numerical', title: 'Numbers Whiz', active: isNumericalMaster, desc: 'Master 50% of Numerical' },
+    { id: 'verbal', title: 'Wordsmith', active: isVerbalMaster, desc: 'Master 50% of Verbal' },
+    { id: 'master5', title: 'Rising Star', active: masteredCount >= 5, desc: 'Master 5 unique questions' },
   ];
 
+  const unlockedBadgesCount = badges.filter(b => b.active).length;
   const userDisplayName = auth.currentUser?.displayName || (auth.currentUser?.email ? auth.currentUser.email.split('@')[0] : '');
 
   return (
-    <div className="max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-4 space-y-4 animate-in fade-in duration-500">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div>
-          <h1 className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
+    <motion.div
+      variants={STAGGER_CONTAINER}
+      initial="hidden"
+      animate="show"
+      className="max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 space-y-6 sm:space-y-8"
+    >
+      {/* Editorial Header & Disciplined Action Hierarchy */}
+      <motion.div
+        variants={STAGGER_ITEM}
+        className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 pb-6 border-b border-slate-200/80 dark:border-slate-800/80"
+      >
+        <div className="space-y-2 min-w-0">
+          {userProfile && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+              <span className="inline-flex items-center space-x-1.5 text-slate-700 dark:text-slate-300 font-semibold tabular-nums">
+                <Flame className={cn('w-3.5 h-3.5', userProfile.streak > 0 ? 'text-orange-500' : 'text-slate-400')} />
+                <span>{userProfile.streak} day streak</span>
+              </span>
+              <span className="text-slate-300 dark:text-slate-700">·</span>
+              <span className="inline-flex items-center space-x-1.5 tabular-nums">
+                <Award className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                <span>{getRank(userProfile.level)}</span>
+                <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500">Lv.{userProfile.level}</span>
+              </span>
+              {totalPoolSize > 0 && (
+                <>
+                  <span className="text-slate-300 dark:text-slate-700">·</span>
+                  <span className="font-mono text-[11px] tabular-nums">{totalPoolSize} questions indexed</span>
+                </>
+              )}
+            </div>
+          )}
+
+          <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.65rem] font-extrabold text-slate-950 dark:text-white tracking-tight leading-[1.08] truncate">
             Welcome back{userDisplayName ? `, ${userDisplayName}` : ''}
           </h1>
-          <p className="text-slate-500 dark:text-slate-400 mt-2 text-lg">Ready to continue your preparation?</p>
+          <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400">
+            Pick up your study roadmap, launch a timed sprint, or brief yourself on a target firm.
+          </p>
         </div>
-        
-        <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 w-full md:w-auto">
-          {/* User Streak & Level Pills */}
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            {userProfile && (
-              <div className="flex-1 sm:flex-initial flex items-center space-x-2 bg-white dark:bg-slate-900 px-3.5 py-2 rounded-2xl shadow-xs border border-slate-200 dark:border-slate-800">
-                <div className="p-1.5 bg-orange-100 dark:bg-orange-900/30 rounded-lg shrink-0">
-                  <Flame className={`w-4 h-4 sm:w-5 sm:h-5 ${userProfile.streak > 0 ? 'text-orange-500' : 'text-slate-400'}`} />
-                </div>
-                <div>
-                  <div className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white whitespace-nowrap">{userProfile.streak} Day Streak</div>
-                </div>
-              </div>
-            )}
 
-            {userProfile && (
-              <div className="flex-1 sm:flex-initial flex items-center space-x-2 bg-white dark:bg-slate-900 px-3.5 py-2 rounded-2xl shadow-xs border border-slate-200 dark:border-slate-800">
-                <div className="p-1.5 bg-blue-100 dark:bg-blue-900/30 rounded-lg shrink-0">
-                  <Award className={`w-4 h-4 sm:w-5 sm:h-5 ${getRankColor(userProfile.level)}`} />
-                </div>
-                <div>
-                  <div className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white whitespace-nowrap">{getRank(userProfile.level)}</div>
-                  <div className="text-[9px] sm:text-[10px] font-medium text-slate-500 uppercase tracking-wider">Level {userProfile.level}</div>
-                </div>
-              </div>
-            )}
-          </div>
+        {/* Disciplined Controls: 1 Primary CTA + Quiet Hairline Secondaries */}
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5 w-full lg:w-auto shrink-0">
+          <motion.button
+            type="button"
+            whileTap={TACTILE_TAP}
+            onClick={onQuickStart}
+            className="inline-flex items-center justify-center space-x-2 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-slate-800 dark:text-slate-200 px-3.5 sm:px-4 py-2.5 rounded-xl font-semibold transition-colors border border-slate-200/90 dark:border-slate-800 text-xs sm:text-sm cursor-pointer min-h-[44px] whitespace-nowrap"
+          >
+            <Zap className="w-4 h-4 text-amber-500 shrink-0" />
+            <span>Quick 15 Qs</span>
+          </motion.button>
 
-          {/* Action Buttons Matrix: 2x2 grid on mobile phones, inline row on larger viewports */}
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
-            <button
-              onClick={onQuickStart}
-              className="flex items-center justify-center space-x-1.5 sm:space-x-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 px-3.5 sm:px-5 py-2.5 sm:py-3 rounded-2xl font-bold transition-all border border-slate-200 dark:border-slate-700 text-xs sm:text-sm cursor-pointer min-h-[44px]"
+          <motion.button
+            type="button"
+            whileTap={TACTILE_TAP}
+            onClick={onStartZen ? onStartZen : onStartNew}
+            className="inline-flex items-center justify-center space-x-2 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-slate-800 dark:text-slate-200 px-3.5 sm:px-4 py-2.5 rounded-xl font-semibold transition-colors border border-slate-200/90 dark:border-slate-800 text-xs sm:text-sm cursor-pointer min-h-[44px] whitespace-nowrap"
+            title="Start a distraction-free Zen Assessment"
+          >
+            <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+            <span>Zen Quiz</span>
+          </motion.button>
+
+          {onOpenCompanyIntel && (
+            <motion.button
+              type="button"
+              whileTap={TACTILE_TAP}
+              onClick={() => onOpenCompanyIntel('KPMG')}
+              className="inline-flex items-center justify-center space-x-2 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-slate-800 dark:text-slate-200 px-3.5 sm:px-4 py-2.5 rounded-xl font-semibold transition-colors border border-slate-200/90 dark:border-slate-800 text-xs sm:text-sm cursor-pointer min-h-[44px] whitespace-nowrap"
+              title="Research organization background, culture & assessment style"
             >
-              <Zap className="w-4 h-4 sm:w-5 sm:h-5 text-amber-500 fill-current shrink-0" />
-              <span>Quick 15 Qs</span>
-            </button>
+              <Building2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>Company Intel</span>
+            </motion.button>
+          )}
 
-            <button
-              onClick={onStartZen ? onStartZen : onStartNew}
-              className="flex items-center justify-center space-x-1.5 sm:space-x-2 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 px-3.5 sm:px-5 py-2.5 sm:py-3 rounded-2xl font-bold transition-all border border-indigo-200/80 dark:border-indigo-800/60 shadow-2xs group text-xs sm:text-sm cursor-pointer min-h-[44px]"
-              title="Start a distraction-free Zen Assessment"
-            >
-              <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-500 group-hover:scale-110 transition-transform shrink-0" />
-              <span>Zen Quiz</span>
-            </button>
-
-            {onOpenCompanyIntel && (
-              <button
-                onClick={() => onOpenCompanyIntel('KPMG')}
-                className="flex items-center justify-center space-x-1.5 sm:space-x-2 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 px-3.5 sm:px-5 py-2.5 sm:py-3 rounded-2xl font-bold transition-all border border-emerald-200/80 dark:border-emerald-800/60 shadow-2xs group text-xs sm:text-sm cursor-pointer min-h-[44px]"
-                title="Research organization background, culture & assessment style"
-              >
-                <Building2 className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600 dark:text-emerald-400 group-hover:scale-110 transition-transform shrink-0" />
-                <span>Company Intel</span>
-              </button>
-            )}
-            
-            <button
-              onClick={onStartNew}
-              className="flex items-center justify-center space-x-1.5 sm:space-x-2 bg-blue-600 hover:bg-blue-700 text-white px-4 sm:px-6 py-2.5 sm:py-3 rounded-2xl font-bold transition-all shadow-sm hover:shadow group text-xs sm:text-sm cursor-pointer min-h-[44px]"
-            >
-              <Play className="w-4 h-4 sm:w-5 sm:h-5 group-hover:scale-110 transition-transform shrink-0" />
-              <span>New Simulation</span>
-            </button>
-          </div>
+          <motion.button
+            type="button"
+            whileTap={TACTILE_TAP}
+            onClick={onStartNew}
+            className="inline-flex items-center justify-center space-x-2 bg-blue-600 hover:bg-blue-700 text-white px-4 sm:px-5 py-2.5 rounded-xl font-semibold transition-colors shadow-xs text-xs sm:text-sm cursor-pointer min-h-[44px] whitespace-nowrap"
+          >
+            <Play className="w-4 h-4 fill-current shrink-0" />
+            <span>New Simulation</span>
+          </motion.button>
         </div>
-      </div>
+      </motion.div>
 
+      {/* Cloud Quota Notice (Quiet Architectural Callout) */}
       {isFirestoreQuotaExceeded && showQuotaBanner && (
-        <div className="bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/30 dark:to-orange-950/30 border border-amber-200 dark:border-amber-800/50 rounded-2xl p-4 sm:p-5 relative shadow-xs">
+        <div className="bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/50 rounded-2xl p-4 sm:p-5 relative">
           <button
+            type="button"
             onClick={() => setShowQuotaBanner(false)}
             aria-label="Dismiss banner"
-            className="absolute top-3.5 right-3.5 p-1 rounded-lg text-amber-600 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors"
+            className="absolute top-3.5 right-3.5 p-1.5 rounded-lg text-amber-700 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
-          <div className="flex items-start space-x-3.5 pr-6">
-            <div className="p-2 bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400 rounded-xl shrink-0 mt-0.5">
-              <Database className="w-5 h-5" />
-            </div>
-            <div className="space-y-1.5 flex-1">
-              <div className="flex items-center space-x-2">
-                <span className="text-xs font-bold tracking-wide uppercase px-2 py-0.5 rounded-full bg-amber-200/70 dark:bg-amber-800/40 text-amber-800 dark:text-amber-300">
-                  Offline Mode Active
-                </span>
-                <span className="text-xs text-amber-700 dark:text-amber-400 font-medium">Daily Cloud Write Quota Reached</span>
+          <div className="flex items-start space-x-3.5 pr-8">
+            <Database className="w-5 h-5 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+            <div className="space-y-1.5 flex-1 min-w-0">
+              <div className="text-sm font-semibold text-amber-900 dark:text-amber-200">
+                Local storage active — daily cloud write quota reached
               </div>
-              <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-                The free daily write limit for this Firestore project database has been reached. <strong>Your assessments, scores, answers, and study progress are safely preserved locally on this device</strong>. Cloud database synchronization will resume automatically when limits reset tomorrow.
+              <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                Your assessments, scores, answers, and study progress are safely preserved on this device. Cloud sync resumes automatically when limits reset.
               </p>
-              <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-xs">
                 <a
                   href={FIRESTORE_DATABASE_UPGRADE_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center space-x-1 font-semibold text-amber-800 dark:text-amber-300 hover:underline"
                 >
-                  <span>Open Firebase Upgrade / Quota Settings</span>
+                  <span>Upgrade quota settings</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
-                <span className="text-slate-400 dark:text-slate-600">•</span>
                 <a
                   href={FIRESTORE_PRICING_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center space-x-1 font-medium text-slate-600 dark:text-slate-400 hover:underline"
                 >
-                  <span>Firebase Spark Pricing & Limits</span>
+                  <span>Spark plan limits</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </div>
@@ -339,107 +291,29 @@ export function Dashboard({ onStartNew, onQuickStart, onStartZen, onUpgradePool,
         </div>
       )}
 
-      {errorMessage && !errorMessage.includes("quota") && !errorMessage.includes("Quota") && (
-        <div className="bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 p-4 rounded-2xl flex items-start space-x-3 border border-red-100 dark:border-red-900/30">
+      {errorMessage && !errorMessage.includes('quota') && !errorMessage.includes('Quota') && (
+        <div className="bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300 p-4 rounded-2xl flex items-start space-x-3 border border-red-200/80 dark:border-red-900/50">
           <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
           <p className="text-sm font-medium leading-relaxed">{errorMessage}</p>
         </div>
       )}
 
       {studyTips && (
-        <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 p-6 rounded-3xl border border-blue-100 dark:border-blue-800/30 relative overflow-hidden">
-          <div className="absolute top-0 right-0 p-4 opacity-10 pointer-events-none">
-            <Sparkles className="w-24 h-24 text-blue-600 dark:text-blue-400" />
-          </div>
-          <div className="relative z-10 flex items-start space-x-4">
-            <div className="p-3 bg-white dark:bg-slate-900 rounded-2xl shadow-sm shrink-0">
-              <Sparkles className="w-6 h-6 text-blue-600 dark:text-blue-400" />
-            </div>
-            <div className="space-y-2 flex-1">
-              <h3 className="text-lg font-bold text-slate-900 dark:text-white">AI Study Recommendations</h3>
-              <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-blue">
-                <Markdown>{studyTips}</Markdown>
-              </div>
+        <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200/90 dark:border-slate-800 flex items-start space-x-4">
+          <Sparkles className="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0 mt-1" />
+          <div className="space-y-2 flex-1 min-w-0">
+            <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">Study Recommendations</h3>
+            <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed">
+              <Markdown>{studyTips}</Markdown>
             </div>
           </div>
         </div>
       )}
 
-      {/* Target Employer Background Research & Intelligence Dossier */}
-      {onOpenCompanyIntel && (
-        <div className="bg-gradient-to-br from-emerald-950 via-slate-900 to-indigo-950 rounded-3xl p-6 sm:p-7 text-white shadow-md border border-emerald-500/20 relative overflow-hidden">
-          <div className="absolute top-0 right-0 -mt-8 -mr-8 w-64 h-64 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-          <div className="absolute bottom-0 left-1/3 -mb-10 w-48 h-48 bg-indigo-500/10 rounded-full blur-2xl pointer-events-none" />
-
-          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="space-y-3 max-w-3xl">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
-                  <Building2 className="w-3.5 h-3.5" />
-                  <span>Company Background & Culture Dossier</span>
-                </span>
-                <span className="text-xs text-slate-300 font-medium">
-                  Assessment & Interview Prep Engine
-                </span>
-              </div>
-
-              <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-                Organization Background Research
-              </h2>
-
-              <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-                Most top organizations look closely to see whether you've done your homework on their business model, values, and strategic direction. Generate comprehensive intelligence reports with values fit matrices, recent 2024–2026 strategic bets, "Why Us?" talking points, and smart reverse interview questions.
-              </p>
-
-              {/* Quick Preset Badges */}
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <span className="text-xs text-slate-400 font-medium">Quick presets:</span>
-                {[
-                  { name: 'KPMG', label: 'KPMG' },
-                  { name: 'PwC', label: 'PwC' },
-                  { name: 'Deloitte', label: 'Deloitte' },
-                  { name: 'EY', label: 'EY' },
-                  { name: 'Goldman Sachs', label: 'Goldman Sachs' },
-                  { name: 'McKinsey', label: 'McKinsey' },
-                  { name: 'Google', label: 'Google' },
-                ].map(comp => (
-                  <button
-                    key={comp.name}
-                    onClick={() => onOpenCompanyIntel(comp.name)}
-                    className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white/10 hover:bg-emerald-500/30 text-slate-200 hover:text-white border border-white/10 hover:border-emerald-400/40 transition-all cursor-pointer"
-                  >
-                    {comp.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex flex-col sm:flex-row lg:flex-col gap-3 shrink-0 lg:w-64">
-              <button
-                onClick={() => onOpenCompanyIntel('KPMG')}
-                className="w-full flex items-center justify-center space-x-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black px-6 py-3.5 rounded-2xl transition-all shadow-md hover:shadow-emerald-500/20 cursor-pointer text-sm"
-              >
-                <Building2 className="w-4 h-4" />
-                <span>Research KPMG</span>
-                <ArrowRight className="w-4 h-4 ml-1" />
-              </button>
-
-              <button
-                onClick={() => onOpenCompanyIntel()}
-                className="w-full flex items-center justify-center space-x-2 bg-white/10 hover:bg-white/20 text-white font-semibold px-5 py-3 rounded-2xl transition-all border border-white/15 cursor-pointer text-xs"
-              >
-                <span>Research Custom Employer...</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* BALANCED BENTO GRID: Rows designed to avoid dangling columns or bottom void across tablet, laptop and ultrawide viewports */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8">
-        
-        {/* ROW 1: Hero Roadmap (8 cols) & Daily Goal + Progression (4 cols) */}
-        <div className="lg:col-span-7 xl:col-span-8 flex flex-col justify-between">
+      {/* ASYMMETRIC BENTO GRID */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-7">
+        {/* ROW 1: Hero Study Roadmap (8 cols) & Daily Target + Progression (4 cols) */}
+        <motion.div variants={STAGGER_ITEM} className="lg:col-span-7 xl:col-span-8 flex flex-col min-w-0">
           <StudyRoadmap
             pool={pool}
             progress={progress}
@@ -448,208 +322,279 @@ export function Dashboard({ onStartNew, onQuickStart, onStartZen, onUpgradePool,
             onPracticeCategory={onPracticeCategory}
             onOpenStudyHub={onOpenStudyHub}
           />
-        </div>
+        </motion.div>
 
-        <div className="lg:col-span-5 xl:col-span-4 space-y-5 lg:space-y-6 flex flex-col justify-between">
+        <motion.div variants={STAGGER_ITEM} className="lg:col-span-5 xl:col-span-4 space-y-6 flex flex-col min-w-0">
           {/* Daily Goal Card */}
           {userProfile && (
-            <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 flex flex-col items-center justify-center">
-              <div className="space-y-3 w-full max-w-sm text-center">
-                <div className="flex items-center justify-center space-x-2">
-                  <Target className="w-5 h-5 text-emerald-500 dark:text-emerald-400" />
-                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">Daily Target</h2>
+            <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200/90 dark:border-slate-800 flex flex-col justify-between">
+              <div className="flex items-start justify-between gap-2 mb-4">
+                <div>
+                  <h2 className="font-display text-lg font-bold text-slate-950 dark:text-white">Daily Target</h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                    Goal: {dailyGoal} questions today
+                  </p>
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Target: {dailyGoal} questions today</p>
-                <div className="flex justify-center my-3">
-                  <div className="relative w-32 h-32">
-                    <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-                      <circle 
-                        cx="50" 
-                        cy="50" 
-                        r="40" 
-                        className="stroke-slate-100 dark:stroke-slate-800" 
-                        strokeWidth="8" 
-                        fill="none" 
-                      />
-                      <motion.circle 
-                        cx="50" 
-                        cy="50" 
-                        r="40" 
-                        className="stroke-emerald-500" 
-                        strokeWidth="8" 
-                        fill="none" 
-                        strokeLinecap="round"
-                        strokeDasharray={`${2 * Math.PI * 40}`}
-                        strokeDashoffset={`${2 * Math.PI * 40}`}
-                        animate={{ strokeDashoffset: 2 * Math.PI * 40 * (1 - goalProgress / 100) }}
-                        transition={{ duration: 1.5, ease: "easeOut", delay: 0.4 }}
-                      />
-                    </svg>
-                    <div className="absolute inset-0 flex flex-col items-center justify-center">
-                      {goalProgress >= 100 ? (
-                        <motion.div 
-                          initial={{ scale: 0, opacity: 0 }}
-                          animate={{ scale: 1, opacity: 1 }}
-                          transition={{ delay: 1.5, type: 'spring' }}
-                          className="text-emerald-500 text-center"
-                        >
-                          <Trophy className="w-8 h-8 fill-current mx-auto" />
-                          <span className="text-[10px] font-bold uppercase tracking-wider block mt-1">Goal Met!</span>
-                        </motion.div>
-                      ) : (
-                        <>
-                          <span className="text-3xl font-bold text-emerald-600 dark:text-emerald-400 leading-none">{questionsAnsweredToday}</span>
-                          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">/ {dailyGoal}</span>
-                        </>
-                      )}
-                    </div>
+                <Target className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              </div>
+
+              <div className="flex items-center justify-center my-2">
+                <div className="relative w-32 h-32">
+                  <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
+                    <circle
+                      cx="50"
+                      cy="50"
+                      r="40"
+                      className="stroke-slate-100 dark:stroke-slate-800"
+                      strokeWidth="7"
+                      fill="none"
+                    />
+                    <motion.circle
+                      cx="50"
+                      cy="50"
+                      r="40"
+                      className="stroke-emerald-500"
+                      strokeWidth="7"
+                      fill="none"
+                      strokeLinecap="round"
+                      strokeDasharray={`${2 * Math.PI * 40}`}
+                      initial={{ strokeDashoffset: 2 * Math.PI * 40 }}
+                      animate={{ strokeDashoffset: 2 * Math.PI * 40 * (1 - goalProgress / 100) }}
+                      transition={{ duration: 0.9, ease: EASE_OUT_EXPO, delay: 0.15 }}
+                    />
+                  </svg>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center">
+                    {goalProgress >= 100 ? (
+                      <div className="text-emerald-600 dark:text-emerald-400 text-center">
+                        <Trophy className="w-7 h-7 mx-auto" />
+                        <span className="text-[11px] font-semibold block mt-1">Complete</span>
+                      </div>
+                    ) : (
+                      <>
+                        <span className="font-display text-3xl font-extrabold text-slate-950 dark:text-white leading-none tabular-nums">
+                          {questionsAnsweredToday}
+                        </span>
+                        <span className="font-mono text-xs text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
+                          of {dailyGoal}
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
-                <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                  {goalProgress >= 100 ? (
-                    <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Outstanding! Daily objective achieved.</span>
-                  ) : (
-                    <span>{dailyGoal - questionsAnsweredToday} more to reach your target!</span>
-                  )}
-                </div>
               </div>
+
+              <p className="text-xs text-center font-medium text-slate-500 dark:text-slate-400 mt-2">
+                {goalProgress >= 100 ? (
+                  <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Daily target completed.</span>
+                ) : (
+                  <span className="tabular-nums">{dailyGoal - questionsAnsweredToday} remaining to hit today&apos;s pace.</span>
+                )}
+              </p>
             </div>
           )}
 
           {/* Unified Level XP & Pool Mastery Progression Card */}
-          <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-4">
-            {/* Level XP */}
+          <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200/90 dark:border-slate-800 space-y-5 flex-1 flex flex-col justify-center">
             {userProfile && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-2">
-                    <div className="p-1.5 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-lg">
-                      <Zap className="w-4 h-4 fill-current" />
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">Level {userProfile.level} Progression</div>
-                      <div className="text-[10px] text-slate-500">{userProfile.xp % 1000} / 1000 XP</div>
-                    </div>
+              <div className="space-y-2.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <div className="flex items-center space-x-2 min-w-0">
+                    <Zap className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                    <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                      Level {userProfile.level} progression
+                    </span>
                   </div>
-                  <div className="text-xs font-bold text-blue-600 dark:text-blue-400">{Math.round(xpProgress)}%</div>
+                  <span className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400 tabular-nums shrink-0">
+                    {Math.round(xpProgress)}%
+                  </span>
                 </div>
-                <div className="h-2 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                  <motion.div 
-                    initial={{ width: 0 }}
-                    animate={{ width: `${xpProgress}%` }}
-                    transition={{ duration: 1, ease: "easeOut" }}
-                    className="h-full bg-blue-600 rounded-full"
+                <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                  <motion.div
+                    initial={{ scaleX: 0 }}
+                    animate={{ scaleX: Math.max(0.02, xpProgress / 100) }}
+                    transition={{ duration: 0.7, ease: EASE_OUT_EXPO }}
+                    className="h-full w-full bg-blue-600 dark:bg-blue-500 rounded-full origin-left"
                   />
+                </div>
+                <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                  {userProfile.xp % 1000} / 1,000 XP to Level {userProfile.level + 1}
                 </div>
               </div>
             )}
 
-            {/* Pool Mastery */}
             {totalPoolSize > 0 && (
-              <div className="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-2">
-                    <div className="p-1.5 bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 rounded-lg">
-                      <Star className="w-4 h-4 fill-current" />
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">Question Bank Mastery</div>
-                      <div className="text-[10px] text-slate-500">{masteredCount} of {totalPoolSize} mastered</div>
-                    </div>
+              <div className="space-y-2.5 pt-4 border-t border-slate-100 dark:border-slate-800">
+                <div className="flex items-baseline justify-between gap-2">
+                  <div className="flex items-center space-x-2 min-w-0">
+                    <Star className="w-4 h-4 text-amber-500 shrink-0" />
+                    <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                      Question bank mastery
+                    </span>
                   </div>
-                  <div className="text-xs font-bold text-amber-600 dark:text-amber-400">{masteryPercentage}%</div>
+                  <span className="font-mono text-xs font-semibold text-amber-600 dark:text-amber-400 tabular-nums shrink-0">
+                    {masteryPercentage}%
+                  </span>
                 </div>
-                <div className="h-2 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                  <motion.div 
-                    initial={{ width: 0 }}
-                    animate={{ width: `${masteryPercentage}%` }}
-                    transition={{ duration: 1, ease: "easeOut" }}
-                    className="h-full bg-amber-500 rounded-full"
+                <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                  <motion.div
+                    initial={{ scaleX: 0 }}
+                    animate={{ scaleX: Math.max(0.02, masteryPercentage / 100) }}
+                    transition={{ duration: 0.7, ease: EASE_OUT_EXPO, delay: 0.08 }}
+                    className="h-full w-full bg-amber-500 rounded-full origin-left"
                   />
+                </div>
+                <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                  {masteredCount} of {totalPoolSize} questions mastered
                 </div>
               </div>
             )}
           </div>
-        </div>
+        </motion.div>
 
-        {/* ROW 2: Stats & Performance Trends (8 cols) & Monthly Streak Calendar (4 cols) */}
-        <div className="lg:col-span-7 xl:col-span-8 space-y-4 flex flex-col justify-between">
-          {/* Stats Overview */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl shadow-xs border border-slate-200 dark:border-slate-800 flex items-center space-x-3">
-              <div className="p-2.5 bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400 rounded-xl shrink-0">
-                <TrendingUp className="w-5 h-5" />
+        {/* QUIETER EDITORIAL COMPANY INTEL BAND (Full-width architectural strip) */}
+        {onOpenCompanyIntel && (
+          <motion.div
+            variants={STAGGER_ITEM}
+            className="lg:col-span-12 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 min-w-0"
+          >
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+              <div className="space-y-2 min-w-0 max-w-3xl">
+                <div className="flex items-center space-x-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                  <Building2 className="w-4 h-4 shrink-0" />
+                  <span>Employer Intelligence Dossiers</span>
+                </div>
+                <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-950 dark:text-white tracking-tight">
+                  Research firm culture, values matrices, and assessment style
+                </h2>
+                <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Generate targeted briefs covering business models, 2024–2026 strategic priorities, and interview talking points before sitting a firm&apos;s exam.
+                </p>
+
+                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5 pt-1">
+                  <span className="text-xs text-slate-400 dark:text-slate-500 mr-1">Quick briefs:</span>
+                  {EMPLOYER_PRESETS.map((company) => (
+                    <button
+                      key={company}
+                      type="button"
+                      onClick={() => onOpenCompanyIntel(company)}
+                      className="inline-flex items-center space-x-0.5 px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-100/80 dark:bg-slate-800/80 hover:bg-emerald-50 hover:text-emerald-800 dark:hover:bg-emerald-950/50 dark:hover:text-emerald-300 transition-colors cursor-pointer tactile-press"
+                    >
+                      <span>{company}</span>
+                      <ArrowUpRight className="w-3 h-3 opacity-60" />
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div>
-                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Avg Score</div>
-                <div className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">{averageScore}%</div>
+
+              <div className="flex flex-col sm:flex-row lg:flex-col gap-2.5 shrink-0 lg:w-56">
+                <motion.button
+                  type="button"
+                  whileTap={TACTILE_TAP}
+                  onClick={() => onOpenCompanyIntel('KPMG')}
+                  className="w-full min-h-[44px] inline-flex items-center justify-center space-x-2 bg-slate-950 dark:bg-white hover:bg-slate-800 dark:hover:bg-slate-100 text-white dark:text-slate-950 font-semibold px-4 py-2.5 rounded-xl transition-colors cursor-pointer text-sm whitespace-nowrap"
+                >
+                  <span>Open KPMG Brief</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </motion.button>
+                <motion.button
+                  type="button"
+                  whileTap={TACTILE_TAP}
+                  onClick={() => onOpenCompanyIntel()}
+                  className="w-full min-h-[44px] inline-flex items-center justify-center bg-transparent hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-medium px-4 py-2 rounded-xl transition-colors border border-slate-200 dark:border-slate-700 cursor-pointer text-xs whitespace-nowrap"
+                >
+                  Search another employer
+                </motion.button>
               </div>
             </div>
-            <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl shadow-xs border border-slate-200 dark:border-slate-800 flex items-center space-x-3">
-              <div className="p-2.5 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-xl shrink-0">
-                <BookOpen className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pool Size</div>
-                <div className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">{totalPoolSize}</div>
+          </motion.div>
+        )}
+
+        {/* ROW 2: Unified Metric Strip + Performance Trend (8 cols) & Monthly Streak Calendar (4 cols) */}
+        <motion.div variants={STAGGER_ITEM} className="lg:col-span-7 xl:col-span-8 space-y-5 flex flex-col min-w-0">
+          {/* Unified Architectural 3-Column KPI Strip */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 grid grid-cols-3 divide-x divide-slate-200/80 dark:divide-slate-800/80">
+            <div className="p-4 sm:p-5 min-w-0">
+              <div className="text-xs font-medium text-slate-500 dark:text-slate-400 truncate">Average score</div>
+              <div className="font-display text-2xl sm:text-3xl font-extrabold text-slate-950 dark:text-white mt-1 tabular-nums">
+                {averageScore}%
               </div>
             </div>
-            <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl shadow-xs border border-slate-200 dark:border-slate-800 flex items-center space-x-3">
-              <div className="p-2.5 bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 rounded-xl shrink-0">
-                <Target className="w-5 h-5" />
+            <div className="p-4 sm:p-5 min-w-0">
+              <div className="text-xs font-medium text-slate-500 dark:text-slate-400 truncate">Question bank</div>
+              <div className="font-display text-2xl sm:text-3xl font-extrabold text-slate-950 dark:text-white mt-1 tabular-nums">
+                {totalPoolSize}
               </div>
-              <div>
-                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Answers</div>
-                <div className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">{totalQuestionsAnswered}</div>
+            </div>
+            <div className="p-4 sm:p-5 min-w-0">
+              <div className="text-xs font-medium text-slate-500 dark:text-slate-400 truncate">Total answered</div>
+              <div className="font-display text-2xl sm:text-3xl font-extrabold text-slate-950 dark:text-white mt-1 tabular-nums">
+                {totalQuestionsAnswered}
               </div>
             </div>
           </div>
 
-          {/* Performance Chart */}
-          <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-xs border border-slate-200 dark:border-slate-800 overflow-hidden p-4 sm:p-5 space-y-3 flex-1 flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-2">
-                <TrendingUp className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-                <h2 className="text-lg font-bold text-slate-900 dark:text-white">Performance Trend (Last 10)</h2>
+          {/* Performance Trend Chart */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-6 space-y-4 flex-1 flex flex-col justify-between min-w-0">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center space-x-2 min-w-0">
+                <TrendingUp className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                <h2 className="font-display text-lg font-bold text-slate-950 dark:text-white truncate">
+                  Score trajectory
+                </h2>
               </div>
               {sessions.length > 0 && (
-                <span className="text-xs text-slate-500">Latest: {sessions[0].score}%</span>
+                <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                  Latest {sessions[0].score}%
+                </span>
               )}
             </div>
-            <div className="h-48 sm:h-52 w-full">
+            <div className="h-48 sm:h-52 w-full min-w-0">
               {sessions.length > 0 ? (
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={chartData} margin={{ top: 5, right: 20, left: -20, bottom: 5 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#64748b" opacity={0.2} vertical={false} />
-                    <XAxis dataKey="name" stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} dy={10} />
+                  <LineChart data={chartData} margin={{ top: 6, right: 16, left: -20, bottom: 4 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#64748b" opacity={0.16} vertical={false} />
+                    <XAxis dataKey="name" stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} dy={8} />
                     <YAxis stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} domain={[0, 100]} />
-                    <Tooltip 
-                      contentStyle={{ backgroundColor: '#1e293b', border: 'none', borderRadius: '12px', color: '#f8fafc', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                      itemStyle={{ color: '#60a5fa', fontWeight: 'bold' }}
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#0f172a',
+                        border: '1px solid rgba(148,163,184,0.2)',
+                        borderRadius: '10px',
+                        color: '#f8fafc',
+                        fontSize: '12px',
+                      }}
+                      itemStyle={{ color: '#60a5fa', fontWeight: 600 }}
                     />
-                    <Line type="monotone" dataKey="score" stroke="#3b82f6" strokeWidth={3} dot={{ r: 4, fill: '#3b82f6', strokeWidth: 2, stroke: '#ffffff' }} activeDot={{ r: 6 }} />
+                    <Line
+                      type="monotone"
+                      dataKey="score"
+                      stroke="#2563eb"
+                      strokeWidth={2.5}
+                      dot={{ r: 3.5, fill: '#2563eb', strokeWidth: 2, stroke: '#ffffff' }}
+                      activeDot={{ r: 5.5 }}
+                    />
                   </LineChart>
                 </ResponsiveContainer>
               ) : (
-                <div className="h-full flex items-center justify-center text-sm text-slate-400">
-                  Complete your first assessment to view performance trends
+                <div className="h-full flex items-center justify-center text-sm text-slate-400 dark:text-slate-500 text-center px-4">
+                  Complete your first simulation to plot score progression
                 </div>
               )}
             </div>
           </div>
-        </div>
+        </motion.div>
 
         {/* Streak Calendar in Row 2 (Right side) */}
-        <div className="lg:col-span-5 xl:col-span-4 flex flex-col">
+        <motion.div variants={STAGGER_ITEM} className="lg:col-span-5 xl:col-span-4 flex flex-col min-w-0">
           <StreakCalendar
             userProfile={userProfile}
             sessions={sessions}
             onQuickStart={onQuickStart}
           />
-        </div>
+        </motion.div>
 
-        {/* ROW 3: Recent Sessions (8 cols) & Professional Badges (4 cols) */}
-        <div className="lg:col-span-7 xl:col-span-8 flex flex-col justify-between">
+        {/* ROW 3: Recent Sessions (8 cols) & Milestones (4 cols) */}
+        <motion.div variants={STAGGER_ITEM} className="lg:col-span-7 xl:col-span-8 flex flex-col min-w-0">
           <RecentSessionsList
             sessions={sessions}
             loading={loading}
@@ -657,59 +602,55 @@ export function Dashboard({ onStartNew, onQuickStart, onStartZen, onUpgradePool,
             onStartNew={onStartNew}
             onQuickStart={onQuickStart}
           />
-        </div>
+        </motion.div>
 
-        {/* Professional Badges in Row 3 (4 cols) - BALANCED & RESPONSIVE */}
-        <div className="lg:col-span-5 xl:col-span-4 bg-white dark:bg-slate-900 rounded-3xl shadow-xs border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden">
-          <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 shrink-0 flex items-center justify-between">
-            <div className="flex items-center space-x-2.5">
-              <div className="p-2 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-xl">
-                <Award className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Achievements & Badges</h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Milestones earned through quiz mastery</p>
-              </div>
+        {/* Milestones in Row 3 (4 cols) — Single-Elevation Hairline Rows */}
+        <motion.div
+          variants={STAGGER_ITEM}
+          className="lg:col-span-5 xl:col-span-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 flex flex-col overflow-hidden min-w-0"
+        >
+          <div className="px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 shrink-0 flex items-baseline justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="font-display text-lg font-bold text-slate-950 dark:text-white truncate">Milestones</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Earned through consistent practice</p>
             </div>
-            <span className="text-xs font-bold px-2.5 py-1 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 rounded-full border border-blue-200/60 dark:border-blue-800/60">
-              {badges.filter(b => b.active).length} / {badges.length} Unlocked
+            <span className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400 tabular-nums shrink-0">
+              {unlockedBadgesCount}/{badges.length}
             </span>
           </div>
 
-          <div className="p-4 overflow-y-auto flex-1 overscroll-contain-y gpu-scroll space-y-2.5" data-lenis-prevent>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-1 gap-2.5">
-              {badges.map((badge) => (
-                <div 
-                  key={badge.id}
-                  className={cn(
-                    "p-3 rounded-2xl border transition-all flex items-center space-x-3",
-                    badge.active 
-                      ? "bg-blue-50/70 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800/50 shadow-2xs" 
-                      : "bg-slate-50/60 dark:bg-slate-800/30 border-slate-100 dark:border-slate-800/80 opacity-60"
-                  )}
-                >
-                  <div className={cn(
-                    "text-2xl shrink-0 p-2 rounded-xl shadow-2xs",
-                    badge.active ? "bg-white dark:bg-slate-800" : "bg-slate-100 dark:bg-slate-800 grayscale"
-                  )}>
-                    {badge.icon}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center space-x-1.5">
-                      <span className="text-xs font-bold text-slate-900 dark:text-white truncate">{badge.title}</span>
-                      {badge.active && (
-                        <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-                      )}
+          <div className="divide-y divide-slate-100 dark:divide-slate-800/80 overflow-y-auto flex-1 overscroll-contain-y gpu-scroll" data-lenis-prevent>
+            {badges.map((badge, idx) => (
+              <div
+                key={badge.id}
+                className={cn(
+                  'px-5 py-3.5 flex items-center justify-between gap-3 transition-colors',
+                  badge.active ? 'opacity-100' : 'opacity-50'
+                )}
+              >
+                <div className="flex items-baseline gap-3 min-w-0">
+                  <span className="font-mono text-[11px] font-medium text-slate-400 dark:text-slate-500 tabular-nums shrink-0">
+                    {String(idx + 1).padStart(2, '0')}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                      {badge.title}
                     </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{badge.desc}</div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      {badge.desc}
+                    </div>
                   </div>
                 </div>
-              ))}
-            </div>
+                {badge.active ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                ) : (
+                  <span className="font-mono text-[11px] text-slate-400 dark:text-slate-600 shrink-0">Locked</span>
+                )}
+              </div>
+            ))}
           </div>
-        </div>
-
+        </motion.div>
       </div>
-    </div>
+    </motion.div>
   );
 }

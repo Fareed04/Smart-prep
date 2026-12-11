@@ -119,9 +119,9 @@ export async function generateAdaptiveQuestion(
       throw new Error("No adaptive question returned.");
     }
     return data.question;
-  } catch (error) {
+  } catch (error: any) {
     console.error("Error generating adaptive question:", error);
-    throw new Error("Failed to generate adaptive question.");
+    throw new Error(error?.message || "Failed to generate adaptive question.");
   }
 }
 

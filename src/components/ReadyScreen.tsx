@@ -1,6 +1,8 @@
 import { Play, Plus, RotateCcw, Sparkles, ChevronDown } from 'lucide-react';
+import { motion } from 'motion/react';
 import { Question } from '../types';
 import { cn } from '../lib/utils';
+import { SPRING_TAB, TACTILE_TAP } from '../lib/motion';
 
 interface ReadyScreenProps {
   pool: Question[];
@@ -138,38 +140,40 @@ export function ReadyScreen({
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-10 animate-in fade-in duration-300">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-200/80 dark:divide-slate-800">
+    <div className="max-w-3xl w-full mx-auto px-4 sm:px-6 py-4 sm:py-8">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 divide-y divide-slate-200/80 dark:divide-slate-800">
         {/* Header */}
         <div className="p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
+          <div className="space-y-1 min-w-0">
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-950 dark:text-white">
               Ready to Practice
             </h1>
             <p className="text-sm text-slate-500 dark:text-slate-400 tabular-nums">
-              <span className="font-medium text-slate-900 dark:text-slate-200">{pool.length}</span> questions ready
+              <span className="font-semibold text-slate-900 dark:text-slate-200">{pool.length}</span> questions ready
               <span className="mx-2 text-slate-300 dark:text-slate-700" aria-hidden="true">·</span>
               Up to 30 per session
             </p>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <button
+            <motion.button
               type="button"
+              whileTap={TACTILE_TAP}
               onClick={onAddMore}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Add Docs</span>
-            </button>
-            <button
+            </motion.button>
+            <motion.button
               type="button"
+              whileTap={TACTILE_TAP}
               onClick={onUploadDifferent}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Start Fresh</span>
-            </button>
+            </motion.button>
           </div>
         </div>
 
@@ -279,30 +283,44 @@ export function ReadyScreen({
               <span className="block text-xs font-medium text-slate-600 dark:text-slate-400">
                 Question Order
               </span>
-              <div className="grid grid-cols-2 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-lg">
+              <div className="grid grid-cols-2 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl">
                 <button
                   type="button"
                   onClick={() => setMasteryMode(false)}
                   className={cn(
-                    "py-2 px-3 text-xs sm:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap",
+                    "relative py-2 px-3 min-h-[38px] text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap",
                     !masteryMode
-                      ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                      ? "text-slate-950 dark:text-white"
+                      : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                   )}
                 >
-                  Standard
+                  {!masteryMode && (
+                    <motion.span
+                      layoutId="ready-order-pill"
+                      transition={SPRING_TAB}
+                      className="absolute inset-0 bg-white dark:bg-slate-700 rounded-lg shadow-2xs"
+                    />
+                  )}
+                  <span className="relative z-10">Standard</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setMasteryMode(true)}
                   className={cn(
-                    "py-2 px-3 text-xs sm:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap",
+                    "relative py-2 px-3 min-h-[38px] text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap",
                     masteryMode
-                      ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                      ? "text-slate-950 dark:text-white"
+                      : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                   )}
                 >
-                  Mastery
+                  {masteryMode && (
+                    <motion.span
+                      layoutId="ready-order-pill"
+                      transition={SPRING_TAB}
+                      className="absolute inset-0 bg-white dark:bg-slate-700 rounded-lg shadow-2xs"
+                    />
+                  )}
+                  <span className="relative z-10">Mastery</span>
                 </button>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -319,35 +337,49 @@ export function ReadyScreen({
                   Timer
                 </span>
                 {!isPracticeMode && (
-                  <span className="text-xs font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
+                  <span className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
                     {quizDuration} min
                   </span>
                 )}
               </div>
-              <div className="grid grid-cols-2 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-lg">
+              <div className="grid grid-cols-2 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl">
                 <button
                   type="button"
                   onClick={() => setIsPracticeMode(false)}
                   className={cn(
-                    "py-2 px-3 text-xs sm:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap",
+                    "relative py-2 px-3 min-h-[38px] text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap",
                     !isPracticeMode
-                      ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                      ? "text-slate-950 dark:text-white"
+                      : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                   )}
                 >
-                  Timed
+                  {!isPracticeMode && (
+                    <motion.span
+                      layoutId="ready-timer-pill"
+                      transition={SPRING_TAB}
+                      className="absolute inset-0 bg-white dark:bg-slate-700 rounded-lg shadow-2xs"
+                    />
+                  )}
+                  <span className="relative z-10">Timed</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsPracticeMode(true)}
                   className={cn(
-                    "py-2 px-3 text-xs sm:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap",
+                    "relative py-2 px-3 min-h-[38px] text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap",
                     isPracticeMode
-                      ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                      ? "text-slate-950 dark:text-white"
+                      : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                   )}
                 >
-                  Untimed
+                  {isPracticeMode && (
+                    <motion.span
+                      layoutId="ready-timer-pill"
+                      transition={SPRING_TAB}
+                      className="absolute inset-0 bg-white dark:bg-slate-700 rounded-lg shadow-2xs"
+                    />
+                  )}
+                  <span className="relative z-10">Untimed</span>
                 </button>
               </div>
 
@@ -451,12 +483,13 @@ export function ReadyScreen({
             )}
           </div>
 
-          <button
+          <motion.button
             type="button"
+            whileTap={TACTILE_TAP}
             onClick={onStart}
             disabled={poolSize === 0}
             className={cn(
-              "inline-flex items-center justify-center gap-2 px-6 py-3 font-medium rounded-xl transition-colors text-sm sm:text-base whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed",
+              "inline-flex items-center justify-center gap-2 px-6 py-3 min-h-[46px] font-semibold rounded-xl transition-colors text-sm sm:text-base whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed",
               isZenMode
                 ? "bg-indigo-600 hover:bg-indigo-700 text-white"
                 : "bg-blue-600 hover:bg-blue-700 text-white"
@@ -473,7 +506,7 @@ export function ReadyScreen({
                 <span>Start Simulation</span>
               </>
             )}
-          </button>
+          </motion.button>
         </div>
       </div>
     </div>

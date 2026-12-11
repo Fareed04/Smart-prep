@@ -1,7 +1,7 @@
 import { GoogleGenAI, Type } from "@google/genai";
 
 export const PRIMARY_TEXT_MODEL = "gemini-4-hydrogen";
-export const FALLBACK_TEXT_MODELS = ["gemini-3.1-flash-lite"];
+export const FALLBACK_TEXT_MODELS = ["gemini-3.5-flash-lite"];
 
 export interface ClientPart {
   text?: string;
@@ -22,31 +22,58 @@ export function getAIClient(): GoogleGenAI {
   });
 }
 
+function getErrorText(err: any): string {
+  if (!err) return "";
+  if (typeof err === "string") return err;
+  const parts: string[] = [];
+  if (typeof err.message === "string") parts.push(err.message);
+  try {
+    const serialized = JSON.stringify(err);
+    if (serialized && serialized !== "{}") parts.push(serialized);
+  } catch {
+    // ignore circular structures
+  }
+  return parts.join(" ");
+}
+
 export function isApiKeyError(err: any): boolean {
   if (!err) return false;
-  const str = typeof err === "object" ? JSON.stringify(err) : String(err);
+  const str = getErrorText(err);
   return (
-    err.status === 400 ||
-    err.status === 403 ||
     str.includes("API_KEY_INVALID") ||
     str.includes("API key not valid") ||
+    str.includes("GEMINI_API_KEY is not configured") ||
+    err.status === 403 ||
     str.includes("PERMISSION_DENIED") ||
-    str.includes("The caller does not have permission") ||
-    str.includes("INVALID_ARGUMENT")
+    str.includes("The caller does not have permission")
   );
 }
 
 export function extractErrorMessage(err: any, fallback: string): string {
   if (!err) return fallback;
-  if (typeof err === "string") return err;
-  if (err.message && typeof err.message === "string") return err.message;
-  return fallback;
+  if (isApiKeyError(err)) {
+    return "Your Gemini API key is invalid or missing. Please check or select a valid API key in Settings > Secrets.";
+  }
+  const raw = typeof err === "string" ? err : typeof err.message === "string" ? err.message : "";
+  if (!raw) return fallback;
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed?.error?.message && typeof parsed.error.message === "string") {
+      return parsed.error.message;
+    }
+  } catch {
+    // raw is not JSON
+  }
+  return raw;
 }
 
 export function extractHttpStatus(err: any): number {
   const status = Number(err?.status ?? err?.code);
   if (Number.isInteger(status) && status >= 400 && status <= 599) {
     return status;
+  }
+  if (isApiKeyError(err)) {
+    return 400;
   }
   return 500;
 }
@@ -97,7 +124,7 @@ export async function executeWithModelFallback<T>(
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || !apiKey.trim()) {
     const err: any = new Error("GEMINI_API_KEY is not configured on the server.");
-    err.status = 500;
+    err.status = 400;
     throw err;
   }
 
@@ -110,17 +137,11 @@ export async function executeWithModelFallback<T>(
       return await apiCall(model, ai);
     } catch (err: any) {
       lastError = err;
-      const errStr = typeof err === "object" ? JSON.stringify(err) : String(err);
-      const isAuthError =
-        (err?.status === 400 && (errStr.includes("API_KEY_INVALID") || errStr.includes("API key not valid"))) ||
-        err?.status === 403 ||
-        errStr.includes("PERMISSION_DENIED") ||
-        errStr.includes("The caller does not have permission");
-
-      if (isAuthError) {
+      if (isApiKeyError(err)) {
         throw err;
       }
 
+      const errStr = getErrorText(err);
       console.warn(`[Gemini Server] Model "${model}" failed (attempt ${i + 1}/${models.length}):`, err?.message || err);
       const isRecoverable =
         err?.status === 404 ||
