@@ -1,13 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <defs>
-    <linearGradient id="smartprep-bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#2563EB" />
-      <stop offset="100%" stop-color="#1D4ED8" />
-    </linearGradient>
-  </defs>
-  <rect width="64" height="64" rx="16" fill="url(#smartprep-bg)" />
-  <g transform="translate(12 12) scale(1.6667)" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none">
+  <style>
+    .bg { fill: #0F172A; stroke: #1E293B; }
+    .glyph { stroke: #FFFFFF; }
+    .accent { fill: #2563EB; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #FFFFFF; stroke: #E2E8F0; }
+      .glyph { stroke: #0F172A; }
+      .accent { fill: #2563EB; }
+    }
+  </style>
+  <rect class="bg" x="1" y="1" width="62" height="62" rx="15" stroke-width="2" />
+  <g class="glyph" transform="translate(14 14) scale(1.5)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none">
     <path d="M12 7v14" />
     <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
   </g>
+  <circle class="accent" cx="50" cy="14" r="4" />
 </svg>

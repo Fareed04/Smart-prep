@@ -11,13 +11,21 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'masked-icon.svg'],
+        includeAssets: ['favicon.svg'],
         manifest: {
           name: 'Smart-Prep',
           short_name: 'SmartPrep',
           description: 'A study assessment application',
-          theme_color: '#ffffff',
-          icons: []
+          theme_color: '#0f172a',
+          background_color: '#f8f9fb',
+          icons: [
+            {
+              src: '/favicon.svg',
+              sizes: 'any',
+              type: 'image/svg+xml',
+              purpose: 'any maskable'
+            }
+          ]
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
