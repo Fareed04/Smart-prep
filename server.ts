@@ -1,4 +1,5 @@
 import "dotenv/config";
+import http from "http";
 import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
@@ -615,6 +616,7 @@ function getFallbackCompanyDossier(companyName: string) {
 
 async function startServer() {
   const app = express();
+  const httpServer = http.createServer(app);
   const PORT = 3000;
 
   app.use(express.json({ limit: "50mb" }));
@@ -1153,8 +1155,34 @@ Return ONLY a valid JSON array of 4 objects with no markdown fences:
 
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {
+    const isHmrDisabled = process.env.DISABLE_HMR === "true";
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      plugins: isHmrDisabled
+        ? [
+            {
+              name: "disable-hmr-client-ws",
+              enforce: "post",
+              transform(code, id) {
+                if (id.replace(/\\/g, "/").endsWith("/vite/dist/client/client.mjs")) {
+                  return code
+                    .replace(
+                      "transport.connect(createHMRHandler(handleMessage));",
+                      "/* HMR WebSocket disabled via DISABLE_HMR */"
+                    )
+                    .replace(
+                      "ws.send(JSON.stringify(data));",
+                      "ws?.send(JSON.stringify(data));"
+                    );
+                }
+                return null;
+              },
+            },
+          ]
+        : [],
+      server: {
+        middlewareMode: true,
+        hmr: isHmrDisabled ? false : { server: httpServer },
+      },
       appType: "spa",
     });
     app.use(vite.middlewares);
@@ -1166,7 +1194,7 @@ Return ONLY a valid JSON array of 4 objects with no markdown fences:
     });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
+  httpServer.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on http://localhost:${PORT}`);
   });
 }
