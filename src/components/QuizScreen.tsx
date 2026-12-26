@@ -3,7 +3,7 @@ import {
   Clock, Lightbulb, ChevronRight, ChevronLeft, CheckCircle2, Pause, Play, X, 
   AlertCircle, Loader2, Cloud, Volume2, VolumeX, Maximize2, Minimize2, 
   Sparkles, Edit3, ChevronDown, Calculator as CalcIcon, Eye, EyeOff, 
-  Palette, CloudRain, Waves, Trees, Brain, LayoutGrid, Flag, Check
+  Palette, CloudRain, Waves, Trees, Brain, LayoutGrid, Flag, Check, SlidersHorizontal
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -56,6 +56,7 @@ export function QuizScreen({ state, setState, onFinish, onLeave, isZenMode, onTo
   });
   const [zenFontSize, setZenFontSize] = useState<'normal' | 'large' | 'xl'>('normal');
   const [showPaletteDrawer, setShowPaletteDrawer] = useState(false);
+  const [showMobileToolsMenu, setShowMobileToolsMenu] = useState(false);
   const [scratchpadNotes, setScratchpadNotes] = useState(() => localStorage.getItem('smartprep_quiz_scratchpad') || '');
   const [isGeneratingAdaptive, setIsGeneratingAdaptive] = useState(false);
   const [adaptiveError, setAdaptiveError] = useState<string | null>(null);
@@ -337,6 +338,7 @@ export function QuizScreen({ state, setState, onFinish, onLeave, isZenMode, onTo
       if (e.key === 'Escape') {
         if (showSoundMenu) setShowSoundMenu(false);
         if (showPaletteDrawer) setShowPaletteDrawer(false);
+        if (showMobileToolsMenu) setShowMobileToolsMenu(false);
         if (showScratchpad) setShowScratchpad(false);
         if (showExplanation) setShowExplanation(false);
         return;
@@ -378,7 +380,7 @@ export function QuizScreen({ state, setState, onFinish, onLeave, isZenMode, onTo
   }, [
     isPaused, isFinishing, isAnswerChecked, state.answers, currentQuestion,
     handleCheckAnswer, handleNext, handlePrev, handleOptionSelect, toggleFlag,
-    showSoundMenu, showPaletteDrawer, showScratchpad, showExplanation, hintCooldown, activeHints
+    showSoundMenu, showPaletteDrawer, showMobileToolsMenu, showScratchpad, showExplanation, hintCooldown, activeHints
   ]);
 
   // Theme helper classes for Zen Mode
@@ -453,33 +455,34 @@ export function QuizScreen({ state, setState, onFinish, onLeave, isZenMode, onTo
       {/* ========================================================= */}
       {zenActive ? (
         <div className="flex-1 flex flex-col min-h-0 w-full overflow-hidden">
-          {/* 1. COMPACT HUD BAR (Pinned Top) */}
+          {/* 1. COMPACT HUD BAR (Pinned Top — Guaranteed Zero Overflow on Mobile & Tablet) */}
           <header className={cn(
-            "h-13 sm:h-14 shrink-0 px-3 sm:px-6 flex items-center justify-between border-b backdrop-blur-md z-20 transition-colors",
+            "h-13 sm:h-14 shrink-0 px-2.5 sm:px-6 flex items-center justify-between gap-1.5 sm:gap-3 border-b backdrop-blur-md z-20 transition-colors w-full max-w-full",
             themeClasses.bar
           )}>
             {/* Left: Zen badge & Question count */}
-            <div className="flex items-center space-x-2 sm:space-x-3 min-w-0">
-              <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/30 text-indigo-300 text-xs font-semibold tracking-wide shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
+              <div className="hidden lg:flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/30 text-indigo-300 text-xs font-semibold tracking-wide shrink-0">
                 <Sparkles className="w-3.5 h-3.5 text-indigo-400 animate-pulse" />
-                <span className="hidden sm:inline">Zen Mode</span>
+                <span>Zen Mode</span>
               </div>
               <div className="text-xs sm:text-sm font-medium text-slate-300 whitespace-nowrap shrink-0">
                 Q <span className="font-bold text-white text-sm sm:text-base">{state.currentIndex + 1}</span>
                 <span className="text-slate-500">/{state.questions.length}</span>
               </div>
-              <div className="hidden md:inline-block px-2.5 py-0.5 rounded-md bg-slate-800/70 text-slate-400 text-xs font-medium truncate max-w-[180px]">
+              <div className="hidden xl:inline-block px-2.5 py-0.5 rounded-md bg-slate-800/70 text-slate-400 text-xs font-medium truncate max-w-[180px]">
                 {currentQuestion.category}
               </div>
               <button
                 onClick={toggleFlag}
                 className={cn(
-                  "px-2 py-1 rounded-lg text-xs font-medium transition-all flex items-center space-x-1 border shrink-0",
+                  "p-1.5 sm:px-2 sm:py-1 rounded-lg text-xs font-medium transition-all flex items-center space-x-1 border shrink-0",
                   isCurrentFlagged 
                     ? "bg-amber-500/20 text-amber-400 border-amber-500/40 ring-1 ring-amber-500/30" 
                     : "bg-slate-950/60 border-slate-800/80 text-slate-400 hover:text-white"
                 )}
                 title={isCurrentFlagged ? "Remove Flag (F)" : "Flag for Review (F)"}
+                aria-label={isCurrentFlagged ? "Remove Flag" : "Flag for Review"}
               >
                 <Flag className={cn("w-3.5 h-3.5", isCurrentFlagged && "fill-current")} />
                 <span className="hidden xl:inline">{isCurrentFlagged ? "Flagged" : "Flag"}</span>
@@ -488,25 +491,26 @@ export function QuizScreen({ state, setState, onFinish, onLeave, isZenMode, onTo
             </div>
 
             {/* Center: High-legibility Timer */}
-            <div className="flex items-center justify-center shrink-0">
+            <div className="flex items-center justify-center shrink-0 min-w-0">
               {state.isPracticeMode ? (
-                <div className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-indigo-400 bg-indigo-950/50 px-2.5 py-0.5 rounded-full border border-indigo-900/50">
-                  Untimed Practice
+                <div className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-indigo-400 bg-indigo-950/50 px-2 sm:px-2.5 py-0.5 rounded-full border border-indigo-900/50 whitespace-nowrap">
+                  <span className="sm:hidden">Practice</span>
+                  <span className="hidden sm:inline">Untimed Practice</span>
                 </div>
               ) : (
-                <div className="flex items-center space-x-1.5">
+                <div className="flex items-center gap-1 sm:gap-1.5">
                   <div className={cn(
-                    "font-mono font-bold text-sm sm:text-base px-3 py-1 rounded-xl transition-colors tracking-wider flex items-center gap-1.5",
+                    "font-mono font-bold text-xs sm:text-base px-2 sm:px-3 py-1 rounded-xl transition-colors tracking-wider flex items-center gap-1 sm:gap-1.5 whitespace-nowrap",
                     state.timeRemaining > 0 && state.timeRemaining <= 300 
                       ? "bg-red-950/80 border border-red-500/40 text-red-400 animate-pulse" 
                       : "bg-slate-950/80 border border-slate-800 text-white"
                   )}>
-                    <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-400 shrink-0" />
                     <span>{hideTimer ? "--:--" : formatTime(state.timeRemaining)}</span>
                   </div>
                   <button
                     onClick={() => setHideTimer(!hideTimer)}
-                    className="p-1.5 rounded-lg bg-slate-950/60 border border-slate-800 text-slate-400 hover:text-white transition-colors"
+                    className="hidden lg:inline-flex p-1.5 rounded-lg bg-slate-950/60 border border-slate-800 text-slate-400 hover:text-white transition-colors"
                     title={hideTimer ? "Show Timer" : "Hide Timer (Anxiety-Free Mode)"}
                   >
                     {hideTimer ? <Eye className="w-3.5 h-3.5 text-indigo-400" /> : <EyeOff className="w-3.5 h-3.5" />}
@@ -515,28 +519,33 @@ export function QuizScreen({ state, setState, onFinish, onLeave, isZenMode, onTo
               )}
             </div>
 
-            {/* Right: Quick Tools & Controls (Compact, Zero-Clutter) */}
-            <div className="flex items-center justify-end space-x-1.5 sm:space-x-2 shrink-0">
+            {/* Right: Quick Tools & Controls (Compact on Mobile/Tablet, Full on Desktop) */}
+            <div className="flex items-center justify-end gap-1 sm:gap-1.5 shrink-0">
               {/* Question Navigator Popover Toggle */}
               <div className="relative">
                 <button
-                  onClick={() => setShowPaletteDrawer(!showPaletteDrawer)}
+                  onClick={() => {
+                    setShowPaletteDrawer(prev => !prev);
+                    setShowSoundMenu(false);
+                    setShowMobileToolsMenu(false);
+                  }}
                   className={cn(
-                    "px-2 sm:px-2.5 py-1.5 rounded-xl transition-all flex items-center space-x-1 text-xs font-medium border",
+                    "p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl transition-all flex items-center space-x-1 text-xs font-medium border",
                     showPaletteDrawer
                       ? "bg-indigo-600 text-white border-indigo-500 shadow-sm shadow-indigo-600/30"
                       : "bg-slate-950/80 border-slate-800 text-slate-400 hover:text-white"
                   )}
                   title="Jump to Question"
+                  aria-label="Question Grid"
                 >
                   <LayoutGrid className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">Grid</span>
-                  <ChevronDown className={cn("w-3 h-3 transition-transform", showPaletteDrawer && "rotate-180")} />
+                  <ChevronDown className={cn("hidden sm:inline-block w-3 h-3 transition-transform", showPaletteDrawer && "rotate-180")} />
                 </button>
 
-                {/* Floating Question Palette Popover (No page displacement!) */}
+                {/* Floating Question Palette Popover (Viewport-safe on mobile!) */}
                 {showPaletteDrawer && (
-                  <div className="absolute right-0 mt-2 w-72 sm:w-80 p-3.5 bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl z-50 animate-in fade-in zoom-in-95 backdrop-blur-xl">
+                  <div className="fixed inset-x-3 top-14 sm:top-16 sm:inset-x-auto sm:right-6 sm:w-80 p-3.5 bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl z-50 animate-in fade-in zoom-in-95 backdrop-blur-xl">
                     <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-800 text-xs font-semibold text-slate-300">
                       <span>Jump to Question</span>
                       <span className="text-[11px] text-slate-500">
@@ -560,7 +569,7 @@ export function QuizScreen({ state, setState, onFinish, onLeave, isZenMode, onTo
                             }}
                             disabled={isPaused}
                             className={cn(
-                              "relative flex items-center justify-center h-8 rounded-lg text-xs font-semibold transition-all border",
+                              "relative flex items-center justify-center h-9 sm:h-8 rounded-lg text-xs font-semibold transition-all border",
                               isCurrent
                                 ? "border-indigo-500 bg-indigo-500/25 text-indigo-300 ring-2 ring-indigo-500/30 font-bold"
                                 : isAnswered
@@ -590,17 +599,18 @@ export function QuizScreen({ state, setState, onFinish, onLeave, isZenMode, onTo
                     : "bg-slate-950/80 border-slate-800 text-slate-400 hover:text-white"
                 )}
                 title="Toggle Calculator (C)"
+                aria-label="Toggle Calculator"
               >
                 <CalcIcon className="w-3.5 h-3.5" />
                 <span className="hidden xl:inline">Calc</span>
                 <kbd className="hidden lg:inline text-[9px] px-1 bg-slate-800/80 rounded text-slate-400">C</kbd>
               </button>
 
-              {/* Rough Work Scratchpad Toggle */}
+              {/* Rough Work Scratchpad Toggle (Desktop inline) */}
               <button
                 onClick={() => setShowScratchpad(!showScratchpad)}
                 className={cn(
-                  "p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl transition-colors text-xs flex items-center space-x-1 border",
+                  "hidden lg:inline-flex px-2.5 py-1.5 rounded-xl transition-colors text-xs items-center space-x-1 border",
                   showScratchpad 
                     ? "bg-amber-500/20 text-amber-300 border-amber-500/40" 
                     : "bg-slate-950/80 border-slate-800 text-slate-400 hover:text-white"
@@ -612,10 +622,13 @@ export function QuizScreen({ state, setState, onFinish, onLeave, isZenMode, onTo
                 <kbd className="hidden lg:inline text-[9px] px-1 bg-slate-800/80 rounded text-slate-400">N</kbd>
               </button>
 
-              {/* Soundscapes Menu */}
-              <div className="relative">
+              {/* Soundscapes Menu (Desktop inline) */}
+              <div className="relative hidden lg:block">
                 <button
-                  onClick={() => setShowSoundMenu(!showSoundMenu)}
+                  onClick={() => {
+                    setShowSoundMenu(prev => !prev);
+                    setShowPaletteDrawer(false);
+                  }}
                   className={cn(
                     "p-1.5 sm:px-2 rounded-xl transition-all flex items-center space-x-1 text-xs font-medium border",
                     focusSoundscape !== 'off'
@@ -688,57 +701,238 @@ export function QuizScreen({ state, setState, onFinish, onLeave, isZenMode, onTo
                 )}
               </div>
 
-              {/* Theme Switcher */}
+              {/* Theme Switcher (Desktop inline) */}
               <button
                 onClick={() => setZenTheme(prev => prev === 'midnight' ? 'nordic' : prev === 'nordic' ? 'sepia' : 'midnight')}
-                className="p-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-slate-400 hover:text-white transition-colors"
+                className="hidden lg:inline-flex p-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-slate-400 hover:text-white transition-colors"
                 title={`Zen Theme: ${zenTheme} (Click to cycle)`}
               >
                 <Palette className="w-3.5 h-3.5" />
               </button>
 
-              {/* Font Size */}
+              {/* Font Size (Desktop inline) */}
               <button
                 onClick={() => setZenFontSize(prev => prev === 'normal' ? 'large' : prev === 'large' ? 'xl' : 'normal')}
-                className="p-1.5 px-2 rounded-xl bg-slate-950/80 border border-slate-800 text-slate-400 hover:text-white transition-colors text-xs font-bold"
+                className="hidden lg:inline-flex p-1.5 px-2 rounded-xl bg-slate-950/80 border border-slate-800 text-slate-400 hover:text-white transition-colors text-xs font-bold"
                 title={`Font Size: ${zenFontSize}`}
               >
                 <span>A{zenFontSize === 'xl' ? '++' : zenFontSize === 'large' ? '+' : ''}</span>
               </button>
 
-              {/* Fullscreen */}
+              {/* Fullscreen (Desktop inline) */}
               <button
                 onClick={toggleFullscreen}
-                className="p-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-slate-400 hover:text-white transition-colors hidden sm:inline-flex"
+                className="hidden lg:inline-flex p-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-slate-400 hover:text-white transition-colors"
                 title={isFullscreen ? "Exit Fullscreen" : "Enter Fullscreen"}
               >
                 {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
               </button>
 
-              {/* Pause */}
+              {/* Pause (Tablet & Desktop inline) */}
               <button
                 onClick={() => setIsPaused(!isPaused)}
-                className="p-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-slate-400 hover:text-white transition-colors"
+                className="hidden sm:inline-flex p-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-slate-400 hover:text-white transition-colors"
                 title={isPaused ? "Resume Simulation" : "Pause Simulation"}
               >
                 {isPaused ? <Play className="w-3.5 h-3.5 text-emerald-400" /> : <Pause className="w-3.5 h-3.5" />}
               </button>
 
-              {/* Exit Zen */}
+              {/* Mobile & Tablet Secondary Tools Popover */}
+              <div className="relative lg:hidden">
+                <button
+                  onClick={() => {
+                    setShowMobileToolsMenu(prev => !prev);
+                    setShowPaletteDrawer(false);
+                    setShowSoundMenu(false);
+                  }}
+                  className={cn(
+                    "p-1.5 rounded-xl transition-all flex items-center justify-center border",
+                    showMobileToolsMenu || showScratchpad || focusSoundscape !== 'off'
+                      ? "bg-indigo-600 text-white border-indigo-500 shadow-sm shadow-indigo-600/30"
+                      : "bg-slate-950/80 border-slate-800 text-slate-300 hover:text-white"
+                  )}
+                  title="Simulation Tools & Settings"
+                  aria-label="Simulation Tools & Settings"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                </button>
+
+                {showMobileToolsMenu && (
+                  <div className="fixed right-2.5 top-14 sm:top-16 w-[min(18.5rem,calc(100vw-1.25rem))] bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-3 z-50 animate-in fade-in zoom-in-95 backdrop-blur-xl space-y-2">
+                    <div className="flex items-center justify-between pb-1.5 border-b border-slate-800">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        Simulation Tools
+                      </span>
+                      <button
+                        onClick={() => setShowMobileToolsMenu(false)}
+                        className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                        aria-label="Close tools menu"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        onClick={() => {
+                          setShowScratchpad(prev => !prev);
+                          setShowMobileToolsMenu(false);
+                        }}
+                        className={cn(
+                          "flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-medium border transition-colors",
+                          showScratchpad
+                            ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
+                            : "bg-slate-950/80 border-slate-800 text-slate-300 hover:text-white"
+                        )}
+                      >
+                        <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                        <span>Notes</span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setIsPaused(prev => !prev);
+                          setShowMobileToolsMenu(false);
+                        }}
+                        className={cn(
+                          "flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-medium border transition-colors",
+                          isPaused
+                            ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                            : "bg-slate-950/80 border-slate-800 text-slate-300 hover:text-white"
+                        )}
+                      >
+                        {isPaused ? <Play className="w-3.5 h-3.5 shrink-0" /> : <Pause className="w-3.5 h-3.5 shrink-0" />}
+                        <span>{isPaused ? "Resume" : "Pause"}</span>
+                      </button>
+
+                      <button
+                        onClick={() => setZenTheme(prev => prev === 'midnight' ? 'nordic' : prev === 'nordic' ? 'sepia' : 'midnight')}
+                        className="flex items-center justify-between gap-1 px-2.5 py-2 rounded-xl text-xs font-medium border bg-slate-950/80 border-slate-800 text-slate-300 hover:text-white transition-colors"
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <Palette className="w-3.5 h-3.5 shrink-0" />
+                          <span>Theme</span>
+                        </span>
+                        <span className="text-[10px] capitalize text-indigo-300">{zenTheme}</span>
+                      </button>
+
+                      <button
+                        onClick={() => setZenFontSize(prev => prev === 'normal' ? 'large' : prev === 'large' ? 'xl' : 'normal')}
+                        className="flex items-center justify-between gap-1 px-2.5 py-2 rounded-xl text-xs font-medium border bg-slate-950/80 border-slate-800 text-slate-300 hover:text-white transition-colors"
+                      >
+                        <span className="font-bold">Aa</span>
+                        <span className="text-[10px] uppercase text-indigo-300">{zenFontSize}</span>
+                      </button>
+
+                      {!state.isPracticeMode && (
+                        <button
+                          onClick={() => setHideTimer(prev => !prev)}
+                          className={cn(
+                            "col-span-2 flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium border transition-colors",
+                            hideTimer
+                              ? "bg-indigo-500/20 text-indigo-300 border-indigo-500/40"
+                              : "bg-slate-950/80 border-slate-800 text-slate-300 hover:text-white"
+                          )}
+                        >
+                          <span className="flex items-center gap-2">
+                            {hideTimer ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                            <span>{hideTimer ? "Show Countdown Timer" : "Hide Timer (Anxiety-Free)"}</span>
+                          </span>
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Ambient Soundscapes Quick Strip */}
+                    <div className="pt-1.5 border-t border-slate-800">
+                      <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5 px-0.5">
+                        <span className="flex items-center gap-1.5">
+                          <Volume2 className="w-3 h-3" />
+                          Focus Audio
+                        </span>
+                        {focusSoundscape !== 'off' && (
+                          <button onClick={() => toggleQuizSoundscape('off')} className="text-red-400 hover:underline">
+                            Mute
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-4 gap-1">
+                        {[
+                          { id: 'rain', label: 'Rain', icon: CloudRain },
+                          { id: 'waves', label: 'Waves', icon: Waves },
+                          { id: 'forest', label: 'Forest', icon: Trees },
+                          { id: 'alpha', label: '432Hz', icon: Brain },
+                        ].map(s => {
+                          const Icon = s.icon;
+                          const isSelected = focusSoundscape === s.id;
+                          return (
+                            <button
+                              key={s.id}
+                              onClick={() => toggleQuizSoundscape(s.id as SoundscapeType)}
+                              className={cn(
+                                "flex flex-col items-center justify-center gap-1 py-1.5 rounded-lg text-[10px] font-medium border transition-colors",
+                                isSelected
+                                  ? "bg-indigo-600 text-white border-indigo-500"
+                                  : "bg-slate-950/80 border-slate-800 text-slate-400 hover:text-white"
+                              )}
+                            >
+                              <Icon className="w-3.5 h-3.5" />
+                              <span>{s.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {focusSoundscape !== 'off' && (
+                        <div className="mt-2 px-0.5">
+                          <input
+                            type="range"
+                            min="0.05"
+                            max="1"
+                            step="0.05"
+                            value={soundVolume}
+                            onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
+                            className="w-full accent-indigo-500 h-1 bg-slate-800 rounded-lg cursor-pointer"
+                            aria-label="Ambient sound volume"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="pt-1.5 border-t border-slate-800">
+                      <button
+                        onClick={() => {
+                          setShowMobileToolsMenu(false);
+                          setShowExitZenConfirm(true);
+                        }}
+                        className="w-full py-2 px-3 rounded-xl bg-slate-950/80 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-xs font-medium transition-colors text-center"
+                      >
+                        Switch to Standard View
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Exit Zen (Desktop inline) */}
               <button
                 onClick={() => setShowExitZenConfirm(true)}
-                className="px-2 py-1 rounded-xl bg-slate-950/80 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white text-xs font-medium transition-colors hidden sm:inline-flex"
+                className="hidden lg:inline-flex px-2 py-1 rounded-xl bg-slate-950/80 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white text-xs font-medium transition-colors"
               >
                 Exit
               </button>
 
-              {/* Leave */}
+              {/* Leave Simulation (Always clearly visible at top-right) */}
               <button
-                onClick={() => setShowLeaveConfirmation(true)}
-                className="p-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-slate-400 hover:text-red-400 transition-colors"
+                onClick={() => {
+                  setShowMobileToolsMenu(false);
+                  setShowPaletteDrawer(false);
+                  setShowSoundMenu(false);
+                  setShowLeaveConfirmation(true);
+                }}
+                className="p-1.5 sm:p-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-slate-300 hover:text-red-400 hover:border-red-500/40 transition-colors shrink-0"
                 title="Leave simulation"
+                aria-label="Leave simulation"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
               </button>
             </div>
           </header>
@@ -970,7 +1164,7 @@ export function QuizScreen({ state, setState, onFinish, onLeave, isZenMode, onTo
 
             {/* FLOATING NON-DISRUPTIVE SCRATCHPAD (Does NOT push screen!) */}
             {showScratchpad && (
-              <div className="absolute top-2 right-2 sm:right-6 z-40 w-80 sm:w-96 rounded-2xl shadow-2xl border border-slate-800 p-3.5 bg-slate-900/95 backdrop-blur-xl animate-in slide-in-from-right-4">
+              <div className="absolute top-2 right-2 sm:right-6 z-40 w-[min(20rem,calc(100vw-1rem))] sm:w-96 rounded-2xl shadow-2xl border border-slate-800 p-3.5 bg-slate-900/95 backdrop-blur-xl animate-in slide-in-from-right-4">
                 <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-800">
                   <span className="text-xs font-semibold text-amber-400 flex items-center gap-1.5">
                     <Edit3 className="w-3.5 h-3.5" />
@@ -1026,7 +1220,7 @@ export function QuizScreen({ state, setState, onFinish, onLeave, isZenMode, onTo
 
           {/* 3. PINNED BOTTOM ACTION BAR (Always visible, Never scrolled off-screen) */}
           <footer className={cn(
-            "h-14 sm:h-15 shrink-0 px-3 sm:px-6 flex items-center justify-between border-t backdrop-blur-md z-20 transition-colors",
+            "h-14 sm:h-15 shrink-0 px-2.5 sm:px-6 flex items-center justify-between gap-2 border-t backdrop-blur-md z-20 transition-colors w-full max-w-full",
             themeClasses.bar
           )}>
             {/* Left: Previous Question */}
@@ -1161,75 +1355,87 @@ export function QuizScreen({ state, setState, onFinish, onLeave, isZenMode, onTo
         /* ========================================================= */
         <div className="w-full">
           {/* Standard Mode Header */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 mb-6 sm:mb-8 bg-white dark:bg-slate-900 p-4 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="px-3 py-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap">
-                Question {state.currentIndex + 1} of {state.questions.length}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4 mb-6 sm:mb-8 bg-white dark:bg-slate-900 p-3 sm:p-4 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800">
+            <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
+                <div className="px-2.5 sm:px-3 py-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap">
+                  Question {state.currentIndex + 1} of {state.questions.length}
+                </div>
+                <div className="px-2.5 sm:px-3 py-1 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-full text-xs sm:text-sm font-medium truncate max-w-[170px] sm:max-w-none">
+                  {currentQuestion.category}
+                </div>
               </div>
-              <div className="px-3 py-1 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap">
-                {currentQuestion.category}
-              </div>
-            </div>
-            <div className="flex items-center justify-end space-x-3">
-              <button
-                onClick={toggleFlag}
-                className={cn(
-                  "p-2 rounded-full transition-colors flex items-center space-x-1 px-3",
-                  isCurrentFlagged 
-                    ? "bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400" 
-                    : "text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-                )}
-                title={isCurrentFlagged ? "Remove Flag" : "Flag for Review"}
-              >
-                <Flag className={cn("w-4 h-4", isCurrentFlagged && "fill-current")} />
-                <span className="hidden sm:inline text-sm font-medium">{isCurrentFlagged ? 'Flagged' : 'Flag'}</span>
-              </button>
-              <button
-                onClick={() => setIsCalculatorOpen(!isCalculatorOpen)}
-                className={cn(
-                  "p-2 rounded-full transition-colors flex items-center space-x-1 px-3",
-                  isCalculatorOpen
-                    ? "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-700"
-                    : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 dark:text-slate-400"
-                )}
-                title="Toggle Calculator (C)"
-              >
-                <CalcIcon className="w-4 h-4" />
-                <span className="hidden sm:inline text-sm font-medium">Calc</span>
-              </button>
-              <button
-                onClick={handleToggleZen}
-                className="p-2 rounded-full transition-colors flex items-center space-x-1 px-3 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100"
-                title="Enter Distraction-Free Zen Mode"
-              >
-                <Sparkles className="w-4 h-4 text-indigo-500" />
-                <span className="hidden sm:inline text-sm font-medium">Zen Mode</span>
-              </button>
               <button
                 onClick={() => setShowLeaveConfirmation(true)}
-                className="p-2 text-slate-400 hover:bg-red-50 dark:hover:bg-red-900/30 hover:text-red-600 dark:hover:text-red-400 rounded-full transition-colors"
+                className="sm:hidden p-2 text-slate-500 hover:bg-red-50 dark:hover:bg-red-900/30 hover:text-red-600 dark:hover:text-red-400 rounded-full transition-colors shrink-0"
                 title="Leave Simulation"
+                aria-label="Leave Simulation"
               >
                 <X className="w-5 h-5" />
               </button>
-              <button
-                onClick={() => setIsPaused(!isPaused)}
-                className="p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors"
-                title={isPaused ? "Resume Simulation" : "Pause Simulation"}
-              >
-                {isPaused ? <Play className="w-5 h-5" /> : <Pause className="w-5 h-5" />}
-              </button>
+            </div>
+            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 sm:gap-2.5">
+              <div className="flex items-center gap-1 sm:gap-2">
+                <button
+                  onClick={toggleFlag}
+                  className={cn(
+                    "p-2 rounded-full transition-colors flex items-center space-x-1 sm:px-3",
+                    isCurrentFlagged 
+                      ? "bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400" 
+                      : "text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  )}
+                  title={isCurrentFlagged ? "Remove Flag" : "Flag for Review"}
+                >
+                  <Flag className={cn("w-4 h-4", isCurrentFlagged && "fill-current")} />
+                  <span className="hidden sm:inline text-sm font-medium">{isCurrentFlagged ? 'Flagged' : 'Flag'}</span>
+                </button>
+                <button
+                  onClick={() => setIsCalculatorOpen(!isCalculatorOpen)}
+                  className={cn(
+                    "p-2 rounded-full transition-colors flex items-center space-x-1 sm:px-3",
+                    isCalculatorOpen
+                      ? "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-700"
+                      : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 dark:text-slate-400"
+                  )}
+                  title="Toggle Calculator (C)"
+                >
+                  <CalcIcon className="w-4 h-4" />
+                  <span className="hidden sm:inline text-sm font-medium">Calc</span>
+                </button>
+                <button
+                  onClick={handleToggleZen}
+                  className="p-2 rounded-full transition-colors flex items-center space-x-1 sm:px-3 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100"
+                  title="Enter Distraction-Free Zen Mode"
+                >
+                  <Sparkles className="w-4 h-4 text-indigo-500" />
+                  <span className="hidden sm:inline text-sm font-medium">Zen Mode</span>
+                </button>
+                <button
+                  onClick={() => setIsPaused(!isPaused)}
+                  className="p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors"
+                  title={isPaused ? "Resume Simulation" : "Pause Simulation"}
+                >
+                  {isPaused ? <Play className="w-5 h-5" /> : <Pause className="w-5 h-5" />}
+                </button>
+                <button
+                  onClick={() => setShowLeaveConfirmation(true)}
+                  className="hidden sm:inline-flex p-2 text-slate-400 hover:bg-red-50 dark:hover:bg-red-900/30 hover:text-red-600 dark:hover:text-red-400 rounded-full transition-colors"
+                  title="Leave Simulation"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
               {state.isPracticeMode ? (
-                <div className="flex items-center space-x-2 px-4 py-2 rounded-full font-mono font-medium text-sm sm:text-base transition-colors bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300">
-                  <Clock className="w-4 h-4 sm:w-5 sm:h-5" />
-                  <span>Practice Mode</span>
+                <div className="flex items-center space-x-1.5 sm:space-x-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full font-mono font-medium text-xs sm:text-base transition-colors bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 whitespace-nowrap">
+                  <Clock className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
+                  <span>Practice</span>
                 </div>
               ) : (
                 <div className={cn(
-                  "flex items-center space-x-2 px-4 py-2 rounded-full font-mono font-medium text-base sm:text-lg transition-colors",
+                  "flex items-center space-x-1.5 sm:space-x-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full font-mono font-medium text-sm sm:text-lg transition-colors whitespace-nowrap",
                   state.timeRemaining > 0 && state.timeRemaining <= 300 ? "bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-400" : "bg-slate-900 dark:bg-white text-white dark:text-slate-900"
                 )}>
-                  <Clock className={cn("w-4 h-4 sm:w-5 sm:h-5", state.timeRemaining > 0 && state.timeRemaining <= 300 && "animate-pulse")} />
+                  <Clock className={cn("w-3.5 h-3.5 sm:w-5 sm:h-5", state.timeRemaining > 0 && state.timeRemaining <= 300 && "animate-pulse")} />
                   <span>{formatTime(state.timeRemaining)}</span>
                 </div>
               )}

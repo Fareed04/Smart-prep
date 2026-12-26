@@ -212,24 +212,24 @@ export function ZenMode({ isOpen, onClose, isMinimized = false, onToggleMinimize
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xl flex flex-col justify-between p-4 sm:p-8 text-slate-100 overflow-y-auto animate-in fade-in duration-300 select-none">
       {/* Top Bar */}
-      <div className="flex items-center justify-between max-w-5xl w-full mx-auto pb-4 border-b border-slate-800/80">
-        <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-2xl bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shadow-inner">
-            <Sparkles className="w-5 h-5" />
+      <div className="flex items-center justify-between gap-2 max-w-5xl w-full mx-auto pb-4 border-b border-slate-800/80">
+        <div className="flex items-center space-x-2.5 sm:space-x-3 min-w-0">
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shadow-inner shrink-0">
+            <Sparkles className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
-          <div>
-            <h2 className="text-lg font-bold text-white tracking-wide flex items-center gap-2">
-              Zen Sanctuary
-              <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">Focus Mode</span>
+          <div className="min-w-0">
+            <h2 className="text-base sm:text-lg font-bold text-white tracking-wide flex items-center gap-2 truncate">
+              <span className="truncate">Zen Sanctuary</span>
+              <span className="hidden sm:inline-block text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 shrink-0">Focus Mode</span>
             </h2>
-            <p className="text-xs text-slate-400">Distraction-free environment for deep mastery & calm</p>
+            <p className="text-xs text-slate-400 truncate">Distraction-free environment for deep mastery & calm</p>
           </div>
         </div>
 
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
           <button
             onClick={toggleFullscreen}
-            className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            className="hidden sm:inline-flex p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
             title={isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
           >
             {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
@@ -237,7 +237,7 @@ export function ZenMode({ isOpen, onClose, isMinimized = false, onToggleMinimize
           {onToggleMinimize && (
             <button
               onClick={onToggleMinimize}
-              className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              className="p-2 sm:p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
               title="Minimize to Floating Widget"
             >
               <Minimize className="w-4 h-4" />
@@ -245,7 +245,7 @@ export function ZenMode({ isOpen, onClose, isMinimized = false, onToggleMinimize
           )}
           <button
             onClick={onClose}
-            className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-red-400 hover:bg-slate-800 transition-colors"
+            className="p-2 sm:p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-red-400 hover:bg-slate-800 transition-colors"
             title="Exit Zen Mode"
           >
             <X className="w-4 h-4" />
